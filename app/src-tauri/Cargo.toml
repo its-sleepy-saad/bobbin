@@ -1,0 +1,16 @@
+[package]
+name = "bobbin"
+version = "0.1.0"
+description = "Bobbin keeps your day on plan."
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+serde_json = "1"
+bobbin-core = { path = "../../core" }
+bobbin-host = { path = "../../host" }

@@ -1,0 +1,221 @@
+// Bobbin extension: the bridge between the browser and the Bobbin app.
+// Talks to the app over a localhost WebSocket, forwards what's on screen, applies quiet mode,
+// shows nudges in the page and opens resume points.
+import { cssFor } from "./rules.js";
+
+const PORT = 47821;
+let ws = null;
+let connected = false;
+let paired = false;
+let queue = [];
+let quietMode = "off";
+let preloaded = new Map(); // resume key -> tabId
+let lastActivity = null;
+let backoff = 1000;
+
+const log = (...a) => console.debug("[bobbin]", ...a);
+
+async function token() {
+  const { token } = await chrome.storage.local.get("token");
+  return token || "";
+}
+
+function send(msg) {
+  if (ws && ws.readyState === WebSocket.OPEN && paired) ws.send(JSON.stringify(msg));
+  else {
+    queue.push(msg);
+    if (queue.length > 200) queue = queue.slice(-200);
+  }
+}
+
+async function connect() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  const t = await token();
+  try {
+    ws = new WebSocket(`ws://127.0.0.1:${PORT}/ext`);
+  } catch (e) {
+    scheduleReconnect();
+    return;
+  }
+  ws.onopen = () => {
+    connected = true;
+    backoff = 1000;
+    ws.send(JSON.stringify({ type: "hello", token: t, version: chrome.runtime.getManifest().version }));
+  };
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    handle(m);
+  };
+  ws.onclose = () => {
+    connected = false;
+    paired = false;
+    setBadge();
+    scheduleReconnect();
+  };
+  ws.onerror = () => {};
+}
+
+function scheduleReconnect() {
+  setTimeout(connect, backoff);
+  backoff = Math.min(backoff * 2, 30000);
+}
+
+function setBadge() {
+  chrome.action.setBadgeText({ text: paired ? "" : "off" });
+  chrome.action.setBadgeBackgroundColor({ color: "#ee735d" });
+}
+
+// Keep the service worker and the socket alive (Chrome suspends idle workers after 30 s).
+chrome.alarms.create("keepalive", { periodInMinutes: 0.4 });
+chrome.alarms.onAlarm.addListener(() => {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
+  else connect();
+  reportActive();
+});
+
+async function activeTab() {
+  const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return t;
+}
+
+async function toTab(tabId, msg) {
+  try { return await chrome.tabs.sendMessage(tabId, msg); } catch { return null; }
+}
+
+async function broadcastQuiet() {
+  const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+  for (const t of tabs) {
+    const host = new URL(t.url).hostname.replace(/^(www|m)\./, "");
+    toTab(t.id, { type: "quiet", mode: quietMode, css: cssFor(host, quietMode) });
+  }
+}
+
+// Build the exact URL for a resume point.
+function resumeUrl(r) {
+  if (r.type === "video") {
+    const u = new URL(r.url);
+    const s = Math.max(0, Math.floor(r.pos || 0));
+    if (u.hostname.includes("youtube.com") || u.hostname === "youtu.be") u.searchParams.set("t", s + "s");
+    return { url: u.toString(), seek: s };
+  }
+  if (r.type === "web") {
+    return { url: r.anchor ? r.url.split("#")[0] + "#:~:text=" + encodeURIComponent(r.anchor) : r.url };
+  }
+  if (r.type === "pdf" && /^https?:/.test(r.path)) return { url: r.path.split("#")[0] + "#page=" + (r.page || 1) };
+  return null;
+}
+
+const keyOf = (r) => (r.url || r.path || r.title);
+
+async function openResume(r, background) {
+  const target = resumeUrl(r);
+  if (!target) return false;
+  const key = keyOf(r);
+  let tabId = preloaded.get(key);
+  if (tabId) {
+    try {
+      const t = await chrome.tabs.get(tabId);
+      if (!background) {
+        await chrome.tabs.update(t.id, { active: true });
+        await chrome.windows.update(t.windowId, { focused: true });
+        if (target.seek != null) toTab(t.id, { type: "seek", to: target.seek, play: true });
+      }
+      return true;
+    } catch { preloaded.delete(key); }
+  }
+  const t = await chrome.tabs.create({ url: target.url, active: !background });
+  if (background) preloaded.set(key, t.id);
+  else {
+    await chrome.windows.update(t.windowId, { focused: true });
+    preloaded.delete(key);
+  }
+  return true;
+}
+
+async function handle(m) {
+  switch (m.type) {
+    case "welcome":
+      paired = true;
+      setBadge();
+      for (const q of queue.splice(0)) ws.send(JSON.stringify(q));
+      quietMode = m.quiet || "off";
+      broadcastQuiet();
+      reportActive();
+      break;
+    case "denied":
+      paired = false;
+      setBadge();
+      break;
+    case "quiet":
+      quietMode = m.mode;
+      broadcastQuiet();
+      break;
+    case "nudge":
+    case "ask":
+    case "claim": {
+      const t = await activeTab();
+      const ok = t && /^https?:/.test(t.url || "") ? await toTab(t.id, m) : null;
+      if (!ok) send({ type: "undeliverable", id: m.nudge?.id || m.task || "" });
+      break;
+    }
+    case "close":
+      for (const t of await chrome.tabs.query({})) toTab(t.id, { type: "close" });
+      break;
+    case "breath": {
+      const t = await activeTab();
+      if (t) toTab(t.id, m);
+      break;
+    }
+    case "open":
+      openResume(m.resource, !!m.background);
+      break;
+  }
+}
+
+// Messages from content scripts.
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  const tab = sender.tab;
+  if (m.type === "quiet?") {
+    const host = new URL(tab.url).hostname.replace(/^(www|m)\./, "");
+    reply({ mode: quietMode, css: cssFor(host, quietMode) });
+    return;
+  }
+  if (m.type === "activity") {
+    const isActive = tab && tab.active;
+    if (isActive || m.away) {
+      lastActivity = { ...m, tabId: tab.id };
+      send({ type: "activity", source: "browser", url: m.url, title: m.title, video: m.video || null, away: !!m.away });
+    }
+    return;
+  }
+  if (m.type === "signal" || m.type === "nudge_response" || m.type === "ask_answer" || m.type === "claim_response") {
+    send(m);
+    return;
+  }
+  if (m.type === "status?") {
+    reply({ connected, paired });
+    return;
+  }
+  if (m.type === "pair") {
+    chrome.storage.local.set({ token: m.token.trim() }).then(() => {
+      if (ws) try { ws.close(); } catch {}
+      connect();
+      reply({ ok: true });
+    });
+    return true;
+  }
+});
+
+async function reportActive() {
+  const t = await activeTab();
+  if (t && /^https?:/.test(t.url || "")) toTab(t.id, { type: "report" });
+  else if (t) send({ type: "activity", source: "browser", url: t.url || "", title: t.title || "", video: null, away: false });
+}
+
+chrome.tabs.onActivated.addListener(() => { send({ type: "signal", signal: { type: "natural_break" } }); reportActive(); });
+chrome.windows.onFocusChanged.addListener(() => reportActive());
+chrome.tabs.onRemoved.addListener((id) => { for (const [k, v] of preloaded) if (v === id) preloaded.delete(k); });
+
+setBadge();
+connect();

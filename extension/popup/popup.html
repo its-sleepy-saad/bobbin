@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bobbin</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1f1f22);--raise:light-dark(#e9e9f0,#2a2a2e);--ink:light-dark(#1c1c22,#f2f1ee);--sec:light-dark(#5a5a66,#aeada9);--plan:#8b8ef6;--coral:#f2806e}
+*{box-sizing:border-box}
+body{margin:0;width:300px;padding:18px;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,"Segoe UI",system-ui,sans-serif}
+h1{font:700 26px/1 "Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;text-transform:uppercase;margin:0 0 14px}
+.st{display:flex;align-items:center;gap:8px;font-weight:600}
+.st i{width:10px;height:10px;border-radius:50%;background:var(--coral)}
+.st.on i{background:var(--plan)}
+p{color:var(--sec);margin:8px 0 12px;font-size:14px}
+input{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:0;background:var(--raise);color:var(--ink);letter-spacing:.08em}
+button{margin-top:10px;width:100%;min-height:42px;border:0;border-radius:999px;background:var(--coral);color:#1b1b1d;font:600 15px inherit;font-family:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Bobbin</h1>
+<div class="st" id="st"><i></i><span id="stt">Not connected</span></div>
+<div id="pair">
+  <p>Paste the code shown in the Bobbin app under Browser.</p>
+  <input id="tok" placeholder="Pairing code" autocomplete="off" spellcheck="false">
+  <button id="save">Connect</button>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

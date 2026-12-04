@@ -1,0 +1,26 @@
+[package]
+name = "bobbin-host"
+version = "0.1.0"
+edition = "2021"
+description = "Everything around the engine that is not the window: browser bridge, storage, Windows collectors, opening resume points"
+
+[dependencies]
+bobbin-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "time", "sync", "macros", "rt-multi-thread"] }
+tokio-tungstenite = "0.26"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+arboard = "3"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_Threading",
+  "Win32_System_SystemInformation", "Win32_UI_Shell",
+] }

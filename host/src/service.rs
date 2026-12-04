@@ -1,0 +1,573 @@
+//! The service ties the engine to the world: a minute tick, the browser bridge, storage and the UI.
+use crate::db::Db;
+use crate::win;
+use bobbin_core::*;
+use chrono::{Datelike, Local, Timelike};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
+
+/// The window side: the Tauri shell implements this.
+pub trait Ui: Send + Sync {
+    /// Send an event to the main window.
+    fn emit(&self, event: &str, payload: Value);
+    /// Show a nudge or claim in Bobbin's own always-on-top card (outside the browser).
+    fn show_card(&self, payload: Value);
+    fn hide_card(&self);
+    /// Bring the main window forward (new day, onboarding).
+    fn show_main(&self);
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Settings {
+    pub onboarded: bool,
+    /// Nudges stay off until this minute (the quiet learning days).
+    pub quiet_until: i64,
+    pub paused_until: i64,
+    pub areas: Vec<String>,
+    pub subs: Vec<String>,
+    pub apps: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct Hub {
+    pub browser: Activity,
+    pub browser_at: i64,
+    pub window: win::Foreground,
+    pub signals: Vec<Signal>,
+    /// The nudge or claim currently shown, and where.
+    pub card_in_browser: bool,
+}
+
+pub struct Service {
+    pub engine: Mutex<Engine>,
+    pub db: Mutex<Db>,
+    pub hub: Mutex<Hub>,
+    pub settings: Mutex<Settings>,
+    pub token: String,
+    pub ext_tx: broadcast::Sender<String>,
+    pub ext_clients: AtomicUsize,
+    pub ui: Arc<dyn Ui>,
+    pub apps: Mutex<Vec<(String, String)>>,
+    rel: WordOverlap,
+}
+
+pub fn now_min() -> i64 {
+    chrono::Utc::now().timestamp() / 60
+}
+
+fn tod() -> u32 {
+    let n = Local::now();
+    n.hour() * 60 + n.minute()
+}
+
+/// The planning day turns over at 4am, so a late night still counts as "today".
+pub fn day_key() -> String {
+    let n = Local::now() - chrono::Duration::hours(4);
+    format!("{:04}-{:02}-{:02}", n.year(), n.month(), n.day())
+}
+
+fn rand_token() -> String {
+    let t = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
+    let mut x = t ^ 0x9E37_79B9_7F4A_7C15 ^ (std::process::id() as u64) << 17;
+    let mut s = String::new();
+    const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for _ in 0..8 {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        s.push(A[(x % A.len() as u64) as usize] as char);
+    }
+    s
+}
+
+impl Service {
+    pub fn new(db_path: &Path, ui: Arc<dyn Ui>) -> Arc<Self> {
+        let db = Db::open(db_path).unwrap_or_else(|_| Db::memory());
+        let token = db.get("token").unwrap_or_else(|| {
+            let t = rand_token();
+            db.set("token", &t);
+            t
+        });
+        let settings: Settings = db.get("settings").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut engine: Engine = db.get("engine").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| Engine::new(&day_key(), now_min() as u64));
+        // Learn bedtime from the last time Bobbin was running at night.
+        if let Some(hb) = db.get("heartbeat").and_then(|s| s.parse::<i64>().ok()) {
+            let gap = now_min() - hb;
+            if gap > 180 {
+                let off = Local::now().offset().local_minus_utc() as i64 / 60;
+                let t = ((hb + off) % 1440 + 1440) % 1440;
+                if t >= 21 * 60 || t < 5 * 60 {
+                    let v = if t < 12 * 60 { t + 1440 } else { t } as u32;
+                    engine.profile.nights.push(v);
+                    if engine.profile.nights.len() > 30 {
+                        engine.profile.nights.remove(0);
+                    }
+                }
+            }
+        }
+        let (ext_tx, _) = broadcast::channel(64);
+        let apps = win::start_menu_apps();
+        Arc::new(Service {
+            engine: Mutex::new(engine),
+            db: Mutex::new(db),
+            hub: Mutex::new(Hub::default()),
+            settings: Mutex::new(settings),
+            token,
+            ext_tx,
+            ext_clients: AtomicUsize::new(0),
+            ui,
+            apps: Mutex::new(apps),
+            rel: WordOverlap,
+        })
+    }
+
+    pub fn ext_connected(&self) -> bool {
+        self.ext_clients.load(Ordering::Relaxed) > 0
+    }
+
+    pub fn to_ext(&self, v: Value) {
+        let _ = self.ext_tx.send(v.to_string());
+    }
+
+    fn save(&self) {
+        let db = self.db.lock().unwrap();
+        if let Ok(s) = serde_json::to_string(&*self.engine.lock().unwrap()) {
+            db.set("engine", &s);
+        }
+        if let Ok(s) = serde_json::to_string(&*self.settings.lock().unwrap()) {
+            db.set("settings", &s);
+        }
+    }
+
+    pub fn push_state(&self) {
+        self.ui.emit("state", self.snapshot());
+    }
+
+    /// Everything the main window draws.
+    pub fn snapshot(&self) -> Value {
+        let e = self.engine.lock().unwrap();
+        let s = self.settings.lock().unwrap();
+        let now = now_min();
+        let best = e.profile.bandit.iter().max_by(|a, b| {
+            let fa = a.1[0] as f32 / (a.1[0] + a.1[1]) as f32;
+            let fb = b.1[0] as f32 / (b.1[0] + b.1[1]) as f32;
+            fa.partial_cmp(&fb).unwrap()
+        }).map(|x| x.0.clone()).unwrap_or_default();
+        let screen = if !s.onboarded {
+            "onboarding"
+        } else if e.plan_start.is_none() && !e.free_day {
+            "morning"
+        } else {
+            "day"
+        };
+        let off = Local::now().offset().local_minus_utc() as i64 / 60;
+        json!({
+            "now": now,
+            "offset": off,
+            "tod": tod(),
+            "day": e.day,
+            "screen": screen,
+            "tasks": e.tasks,
+            "current": e.current,
+            "plan_start": e.plan_start,
+            "free_day": e.free_day,
+            "energy": e.energy,
+            "stats": e.stats,
+            "segments": e.segments,
+            "quiet": e.quiet,
+            "last": e.last,
+            "profile": {
+                "attention": e.profile.attention,
+                "sleep": e.profile.sleep_estimate(),
+                "wake": e.profile.wake_said,
+                "best_nudge": best,
+                "nights": e.profile.nights.len(),
+            },
+            "sparks": e.sparks.iter().rev().take(5).collect::<Vec<_>>(),
+            "unsorted": e.unsorted(),
+            "browser": self.ext_connected(),
+            "token": self.token,
+            "quiet_days": s.quiet_until > now,
+            "quiet_until": s.quiet_until,
+            "paused": s.paused_until > now,
+            "settings": *s,
+        })
+    }
+
+    // ---------- The minute tick ----------
+
+    pub fn tick(&self) {
+        let now = now_min();
+        let day = day_key();
+        {
+            let mut e = self.engine.lock().unwrap();
+            if e.day != day && self.settings.lock().unwrap().onboarded {
+                e.new_day(&day);
+                drop(e);
+                self.ui.show_main();
+            }
+        }
+        let idle = win::idle_seconds();
+        let scrolls = win::take_scrolls();
+        let (activity, mut signals) = {
+            let mut h = self.hub.lock().unwrap();
+            let fresh = now - h.browser_at <= 2;
+            let fg = if cfg!(windows) { win::foreground() } else { h.window.clone() };
+            h.window = fg.clone();
+            let browser_front = fg.exe.is_empty() || win::is_browser(&fg.exe);
+            let mut a = if browser_front && fresh {
+                h.browser.clone()
+            } else if !fg.exe.is_empty() {
+                Activity { source: "window".into(), exe: fg.exe.clone(), title: fg.title.clone(), ..Default::default() }
+            } else {
+                Activity::default()
+            };
+            // A playing video in a background tab still counts, as "away".
+            if !browser_front && fresh && h.browser.video.as_ref().map_or(false, |v| v.playing) {
+                a = Activity { away: true, ..h.browser.clone() };
+            }
+            a.idle_s = idle;
+            if idle > 600 && !a.video.as_ref().map_or(false, |v| v.playing) {
+                a = Activity { idle_s: idle, ..Default::default() };
+            }
+            (a, std::mem::take(&mut h.signals))
+        };
+        if scrolls > 30 && activity.source == "window" {
+            signals.push(Signal::NaturalBreak);
+        }
+        let (quiet_days, paused) = {
+            let s = self.settings.lock().unwrap();
+            (s.quiet_until > now, s.paused_until > now)
+        };
+        let actions = {
+            let mut e = self.engine.lock().unwrap();
+            let acts = e.tick(now, tod(), &activity, &signals, &self.rel);
+            let v = e.last.as_ref().map(|c| format!("{:?}", c.verdict)).unwrap_or_default();
+            let task = e.current.clone().unwrap_or_default();
+            self.db.lock().unwrap().event(now, &activity.source, &activity.url, &activity.title, &activity.exe, &v, &task);
+            if (quiet_days || paused) && e.open_nudge.is_some() {
+                e.open_nudge = None;
+            }
+            acts
+        };
+        for a in actions {
+            self.act(a, quiet_days || paused, &activity);
+        }
+        self.db.lock().unwrap().set("heartbeat", &now.to_string());
+        self.save();
+        self.push_state();
+    }
+
+    fn act(&self, a: Action, silent: bool, activity: &Activity) {
+        let in_browser = activity.source == "browser" && self.ext_connected();
+        match a {
+            Action::Quiet { mode } => self.to_ext(json!({ "type": "quiet", "mode": mode })),
+            Action::Preload { resource, .. } => {
+                if matches!(resource, Resource::Video { .. } | Resource::Web { .. }) && self.ext_connected() {
+                    self.to_ext(json!({ "type": "open", "resource": resource, "background": true }));
+                }
+            }
+            Action::Nudge(n) if !silent => {
+                self.hub.lock().unwrap().card_in_browser = in_browser;
+                if in_browser {
+                    self.to_ext(json!({ "type": "nudge", "nudge": n }));
+                } else {
+                    self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+                }
+            }
+            Action::Ask { task, item, title } if !silent => {
+                let tt = self.engine.lock().unwrap().task(&task).map(|t| t.title.clone()).unwrap_or_default();
+                self.to_ext(json!({ "type": "ask", "task": task, "item": item, "title": title, "taskTitle": tt }));
+            }
+            Action::Claim { task, title, detail } => {
+                let msg = json!({ "type": "claim", "task": task, "title": title, "detail": detail });
+                self.ui.emit("claim", msg.clone());
+                if in_browser {
+                    self.to_ext(msg);
+                } else {
+                    self.ui.show_card(msg);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---------- From the browser ----------
+
+    pub fn from_ext(&self, m: &Value) {
+        let now = now_min();
+        match m["type"].as_str().unwrap_or("") {
+            "activity" => {
+                if let Ok(a) = serde_json::from_value::<Activity>(m.clone()) {
+                    let mut h = self.hub.lock().unwrap();
+                    h.browser = a;
+                    h.browser_at = now;
+                }
+            }
+            "signal" => {
+                if let Ok(s) = serde_json::from_value::<Signal>(m["signal"].clone()) {
+                    self.hub.lock().unwrap().signals.push(s);
+                }
+            }
+            "nudge_response" => {
+                let choice = if m["choice"] == "primary" { Choice::Primary } else { Choice::Secondary };
+                self.respond(m["id"].as_str().unwrap_or(""), choice, m["text"].as_str().map(String::from));
+            }
+            "ask_answer" => {
+                self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false));
+                self.save();
+            }
+            "claim_response" => {
+                if m["claim"].as_bool().unwrap_or(false) {
+                    self.set_done(m["task"].as_str().unwrap_or(""), true);
+                }
+            }
+            "undeliverable" => {
+                // The browser couldn't show it (a chrome:// page, for example): use Bobbin's own card.
+                if let Some(n) = self.engine.lock().unwrap().open_nudge.clone() {
+                    self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---------- Commands from the windows ----------
+
+    pub fn respond(&self, id: &str, choice: Choice, text: Option<String>) -> Value {
+        let now = now_min();
+        let (o, kind, task) = {
+            let mut e = self.engine.lock().unwrap();
+            let n = e.open_nudge.clone();
+            let o = e.respond(id, choice, text, now);
+            (o, n.as_ref().map(|n| format!("{:?}", n.kind)).unwrap_or_default(), n.and_then(|n| n.task).unwrap_or_default())
+        };
+        self.db.lock().unwrap().nudge(now, id, &kind, if choice == Choice::Primary { "primary" } else { "secondary" }, &task);
+        if let Some(r) = &o.open {
+            self.open(r);
+        }
+        self.ui.hide_card();
+        self.to_ext(json!({ "type": "close" }));
+        self.save();
+        self.push_state();
+        json!({ "xp": o.xp })
+    }
+
+    pub fn open(&self, r: &Resource) {
+        match r {
+            Resource::Video { .. } | Resource::Web { .. } => {
+                if self.ext_connected() {
+                    self.to_ext(json!({ "type": "open", "resource": r, "background": false }));
+                } else {
+                    let url = match r {
+                        Resource::Video { url, pos, .. } if url.contains("youtube.com") || url.contains("youtu.be") => {
+                            format!("{}{}t={}s", url, if url.contains('?') { "&" } else { "?" }, *pos as i64)
+                        }
+                        Resource::Video { url, .. } | Resource::Web { url, .. } => url.clone(),
+                        _ => unreachable!(),
+                    };
+                    win::shell_open(&url, &[]);
+                }
+            }
+            Resource::Pdf { path, page, .. } => {
+                if path.starts_with("http") {
+                    win::shell_open(&format!("{}#page={}", path.split('#').next().unwrap_or(path), page), &[]);
+                } else {
+                    win::open_pdf(path, *page);
+                }
+            }
+            Resource::App { exe, arg, .. } => {
+                let args: Vec<String> = if arg.is_empty() { vec![] } else { vec![arg.clone()] };
+                win::shell_open(exe, &args);
+            }
+        }
+    }
+
+    pub fn add_task(&self, title: &str, kind: Kind, mins: u32, area: &str) -> Value {
+        let t = Task {
+            id: String::new(),
+            title: title.into(),
+            area: area.into(),
+            kind,
+            mins,
+            main: false,
+            done: false,
+            resources: vec![],
+            tags: vec![],
+            claimed_at: None,
+            start: None,
+            on_plan_min: 0,
+        };
+        self.engine.lock().unwrap().add_task(t);
+        self.save();
+        self.push_state();
+        self.snapshot()
+    }
+
+    pub fn remove_task(&self, id: &str) {
+        self.engine.lock().unwrap().remove_task(id);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn set_done(&self, id: &str, done: bool) -> u32 {
+        let xp = self.engine.lock().unwrap().set_done(id, done, now_min());
+        self.save();
+        self.push_state();
+        xp
+    }
+
+    pub fn set_main(&self, id: &str) {
+        let mut e = self.engine.lock().unwrap();
+        for t in e.tasks.iter_mut() {
+            t.main = t.id == id;
+        }
+        e.layout();
+        drop(e);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn set_mins(&self, id: &str, mins: u32) {
+        let mut e = self.engine.lock().unwrap();
+        if let Some(t) = e.tasks.iter_mut().find(|t| t.id == id) {
+            t.mins = mins;
+        }
+        e.layout();
+        drop(e);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn start_task(&self, id: &str) {
+        let r = self.engine.lock().unwrap().start_task(id, now_min());
+        if let Some(r) = r {
+            self.open(&r);
+        }
+        self.save();
+        self.push_state();
+    }
+
+    pub fn attach(&self, id: &str, r: Resource) {
+        self.engine.lock().unwrap().attach(id, r);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn set_energy(&self, e: &str) {
+        self.engine.lock().unwrap().energy = e.into();
+        self.save();
+    }
+
+    pub fn free_day(&self) {
+        let mut e = self.engine.lock().unwrap();
+        e.free_day = true;
+        e.plan_start = Some(now_min());
+        drop(e);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn same_as_yesterday(&self) {
+        // Carry-overs are already in the list; nothing else is kept from yesterday's plan in v1.
+        self.push_state();
+    }
+
+    pub fn sort(&self, item: &str, useful: bool) {
+        self.engine.lock().unwrap().sort(item, useful);
+        self.save();
+        self.push_state();
+    }
+
+    pub fn new_day(&self) {
+        self.engine.lock().unwrap().new_day(&day_key());
+        self.save();
+        self.push_state();
+    }
+
+    pub fn pause(&self, minutes: i64) {
+        self.settings.lock().unwrap().paused_until = now_min() + minutes;
+        self.save();
+        self.push_state();
+    }
+
+    pub fn onboard(&self, areas: Vec<String>, subs: Vec<String>, apps: Vec<String>, sleep: u32, wake: u32, skip_quiet: bool) {
+        {
+            let mut s = self.settings.lock().unwrap();
+            s.onboarded = true;
+            s.areas = areas;
+            s.subs = subs;
+            s.apps = apps;
+            s.quiet_until = if skip_quiet { 0 } else { now_min() + 2 * 1440 };
+        }
+        {
+            let mut e = self.engine.lock().unwrap();
+            e.profile.sleep_said = sleep;
+            e.profile.wake_said = wake;
+        }
+        self.save();
+        self.push_state();
+    }
+
+    pub fn end_quiet_days(&self) {
+        self.settings.lock().unwrap().quiet_until = 0;
+        self.save();
+        self.push_state();
+    }
+
+    /// The search bar: apps, recent pages, a pasted link and the clipboard.
+    pub fn search(&self, q: &str) -> Value {
+        let q = q.trim();
+        let low = q.to_lowercase();
+        let mut out = vec![];
+        let looks_link = |s: &str| s.starts_with("http://") || s.starts_with("https://");
+        if looks_link(q) {
+            out.push(json!({ "kind": "Link", "name": q, "detail": "Pasted link", "resource": link_resource(q, q) }));
+            return json!(out);
+        }
+        if q.is_empty() {
+            if let Some(c) = win::clipboard_text().map(|c| c.trim().to_string()).filter(|c| looks_link(c) && c.len() < 600) {
+                out.push(json!({ "kind": "Clipboard", "name": short_url(&c), "detail": c, "resource": link_resource(&c, &short_url(&c)) }));
+            }
+        }
+        let since = now_min() - 3 * 1440;
+        for (url, title) in self.db.lock().unwrap().recent_pages(since, 40) {
+            if low.is_empty() || title.to_lowercase().contains(&low) || url.to_lowercase().contains(&low) {
+                out.push(json!({ "kind": "Recent", "name": title, "detail": short_url(&url), "resource": link_resource(&url, &title) }));
+                if out.len() >= 6 { break; }
+            }
+        }
+        for (name, path) in self.apps.lock().unwrap().iter() {
+            if !low.is_empty() && name.to_lowercase().contains(&low) {
+                out.push(json!({ "kind": "App", "name": name, "detail": "Open the app", "resource": Resource::App { exe: path.clone(), title: name.clone(), arg: String::new() } }));
+                if out.len() >= 12 { break; }
+            }
+        }
+        if !low.is_empty() {
+            let enc: String = q.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
+            out.push(json!({ "kind": "YouTube", "name": format!("Search YouTube for \"{q}\""), "detail": "Opens in your browser", "open": format!("https://www.youtube.com/results?search_query={enc}") }));
+            out.push(json!({ "kind": "Web", "name": format!("Search the web for \"{q}\""), "detail": "Opens in your browser", "open": format!("https://www.google.com/search?q={enc}") }));
+        }
+        json!(out)
+    }
+}
+
+fn short_url(u: &str) -> String {
+    let s = u.split("://").nth(1).unwrap_or(u).trim_start_matches("www.");
+    if s.chars().count() > 48 { format!("{}…", s.chars().take(47).collect::<String>()) } else { s.to_string() }
+}
+
+pub fn link_resource(url: &str, title: &str) -> Resource {
+    let l = url.to_lowercase();
+    if l.contains("youtube.com/watch") || l.contains("youtu.be/") || l.contains("coursera.org") || l.contains("udemy.com") || l.contains("khanacademy.org") || l.contains("10minuteschool") {
+        Resource::Video { url: url.into(), title: title.into(), pos: 0.0, dur: 0.0 }
+    } else if l.split(['?', '#']).next().unwrap_or("").ends_with(".pdf") {
+        Resource::Pdf { path: url.into(), title: title.into(), page: 1 }
+    } else {
+        Resource::Web { url: url.into(), title: title.into(), anchor: String::new() }
+    }
+}

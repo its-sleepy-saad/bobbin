@@ -1,0 +1,9 @@
+[package]
+name = "bobbin-core"
+version = "0.1.0"
+edition = "2021"
+description = "Bobbin's detection and nudge engine: plan, classify, drift, doomscroll, attention, bandit, claim"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
