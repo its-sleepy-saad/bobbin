@@ -171,10 +171,10 @@ function wireDial(st, onChange) {
 }
 
 // ---------- Onboarding ----------
-const ob = { step: 0, areas: ["Studies"], subs: {}, apps: ["Browser", "YouTube", "PDF reader"], times: { sleep: 23 * 60, wake: 7 * 60 }, focus: [25], drift: [90], customAreas: [], lists: {}, apps_list: [...APPS] };
+const ob = { step: 0, areas: ["Studies"], subs: {}, apps: ["Browser", "YouTube", "PDF reader"], times: { sleep: 23 * 60, wake: 7 * 60 }, focus: [25], drift: [90], breathe: true, customAreas: [], lists: {}, apps_list: [...APPS] };
 const AREA_LIST = Object.keys(AREAS);
 function steps() {
-  return ["areas", ...ob.areas.map((a) => "sub:" + a), "apps", "focus", "drift", "sleep", "look", "browser", "quiet"];
+  return ["areas", ...ob.areas.map((a) => "sub:" + a), "apps", "focus", "drift", "breathe", "sleep", "look", "browser", "quiet"];
 }
 function onboarding(dir = 0) {
   const st = steps(), i = Math.min(ob.step, st.length - 1), k = st[i], last = i === st.length - 1;
@@ -188,6 +188,7 @@ function onboarding(dir = 0) {
   } else if (k === "apps") body = `<h2 class="disp">Where do you usually work?</h2>${pickChips(ob.apps_list, ob.apps)}`;
   else if (k === "focus") body = `<h2 class="disp">How long can you focus in one go?</h2>${focusChips("ofocus", ob.focus)}`;
   else if (k === "drift") body = `<h2 class="disp">How long before Bobbin steps in when you drift?</h2>${focusChips("odrift", ob.drift, DRIFT)}`;
+  else if (k === "breathe") body = `<h2 class="disp">Take a breath before you switch?</h2>${breathHtml("obr")}`;
   else if (k === "sleep") body = `<h2 class="disp">When do you usually sleep?</h2>${dialHtml()}`;
   else if (k === "look") body = `<h2 class="disp">Look and sound</h2><div class="optrow"><div class="seg" id="otheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="osound"><i></i><button>Sound on</button><button>Sound off</button></div></div>`;
   else if (k === "browser") body = `<h2 class="disp">Connect your browser</h2><div class="optrow"><span style="color:var(--sec);font-size:17px">Open the Bobbin extension and type this code.</span>${codeBtn("ocode")}${statusHtml()}</div>`;
@@ -203,11 +204,12 @@ function onboarding(dir = 0) {
     seg($("osound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   }
   if (k === "browser") wireCode("ocode");
+  if (k === "breathe") seg($("obr"), ob.breathe ? 0 : 1, (j) => { ob.breathe = j === 0; if (j === 0) breathDemo(); });
   const finish = async (skip) => {
     const subs = Object.entries(ob.subs).filter(([a]) => ob.areas.includes(a)).flatMap(([a, l]) => l.map((s) => a + "|" + s));
     await call("onboard", { areas: ob.areas, subs, apps: ob.apps, sleep: ob.times.sleep, wake: ob.times.wake, skipQuiet: skip });
     snd("chime");
-    await call("configure", { values: { attention: ob.focus[0], max_drift: ob.drift[0] } });
+    await call("configure", { values: { attention: ob.focus[0], max_drift: ob.drift[0], breathe: ob.breathe } });
     shown = "";
     refresh();
   };
@@ -240,6 +242,16 @@ function focusChips(id, sel, list = FOCUS) {
   return `<div class="chips" id="${id}">${[...list, ...extra].map(([v, l]) => `<button class="chip${v === sel[0] ? " on" : ""}" data-v="${v}">${l}</button>`).join("")}<div class="chip add" role="button" tabindex="0"><span>+ Other</span><input aria-label="Minutes" maxlength="6" placeholder="minutes"></div></div>`;
 }
 
+// A 5-second breath between choosing a material and switching to it.
+function breathHtml(id) {
+  return `<div class="optrow"><div class="seg" id="${id}"><i></i><button>Breathe for 5 sec</button><button>Switch right away</button></div><div class="bdemo" aria-hidden="true"><i></i></div></div>`;
+}
+function breathDemo() {
+  const d = document.querySelector(".bdemo i");
+  if (!d) return;
+  d.classList.remove("go"); void d.offsetWidth; d.classList.add("go");
+}
+
 // ---------- Settings, warning dialog, toast ----------
 const veil = document.createElement("div"); veil.className = "veil"; document.body.appendChild(veil);
 const panel = document.createElement("aside"); panel.className = "panel"; document.body.appendChild(panel);
@@ -258,6 +270,7 @@ function openSettings() {
   panel.innerHTML = `<div class="ph"><h3 class="disp">Settings</h3><button class="ib" id="pclose" aria-label="Close">${ICON.x}</button></div>
     <div class="sect"><small>Look</small><div class="row"><div class="seg" id="stheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="ssound"><i></i><button>Sound on</button><button>Sound off</button></div></div></div>
     <div class="sect"><small>Browser</small><div class="row" style="gap:14px">${codeBtn("scode")}${statusHtml()}</div></div>
+    <div class="sect"><small>When you switch back</small>${breathHtml("sbr")}</div>
     <div class="sect"><small>Focus span</small>${focusChips("sfocus", focus)}<div class="learn">Learned so far: about ${Math.round(p.attention)} min.</div></div>
     <div class="sect"><small>Step in after drifting for</small>${focusChips("sdrift", drift, DRIFT)}<div class="learn">Learned so far: ${md < 60 ? md + " sec" : Math.floor(md / 60) + " min" + (md % 60 ? " " + (md % 60) + " sec" : "")}.</div></div>
     <div class="sect"><small>Sleep</small>${dialHtml()}</div>
@@ -273,6 +286,7 @@ function openSettings() {
   seg($("stheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
   seg($("ssound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   wireCode("scode");
+  seg($("sbr"), S.settings.skip_breath ? 1 : 0, (j) => { call("configure", { values: { breathe: j === 0 } }).then(refresh); if (j === 0) breathDemo(); });
   wireDial(times, () => call("configure", { values: { sleep: times.sleep, wake: times.wake } }));
   setTimeout(() => {
     $("sfocus").addEventListener("change", () => call("configure", { values: { attention: focus[0] } }));
@@ -382,8 +396,8 @@ function dashboard() {
     <section class="card" id="taskcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Tasks</h2><span class="disp" style="font-size:20px;color:var(--sec)" id="taskcount"></span></div>
       <div id="tasklist"></div><button class="addt" id="addt">+ Add task</button><div class="scrim" id="scrim"></div>
       <div class="sheet"><div class="grab"></div><h3 class="disp">Add to today</h3>${chipsHtml()}</div></section>
-    <section class="card" id="matcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Add material</h2><select class="btn sm" id="qtask" aria-label="Task"></select></div>
-      <div class="added" id="added"></div>
+    <section class="card" id="matcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Add material</h2><div class="tpick"><button class="btn sm" id="qtask" aria-haspopup="menu" aria-label="Task"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><div class="tmenu" id="tmenu" role="menu"></div></div></div>
+      <div class="row mrow"><div class="added" id="added"></div><div class="seg" id="mmode"><i></i><button>Search</button><button>Apps</button></div></div>
       <input class="srch" id="q" placeholder="Search or paste a link" aria-label="Search">
       <div class="res" id="res"><div id="rows"></div><div class="fade"></div></div>
       <div class="more"><button id="moreBtn" aria-label="Show more results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div></section>
@@ -402,16 +416,51 @@ function dashboard() {
   $("q").addEventListener("focus", () => snd("focus"));
   $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
   $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? $("rows").scrollHeight : CLOSED) + "px"; snd(open ? "open" : "close"); };
-  $("qtask").onchange = (e) => { qtask = e.target.value; addedOpen = false; renderAdded(); snd("tap"); };
+  $("qtask").onclick = (e) => { e.stopPropagation(); const m = $("tmenu"); const open = !m.classList.contains("show"); if (open) renderTaskMenu(); m.classList.toggle("show", open); snd(open ? "open" : "close"); };
+  document.addEventListener("click", (e) => { const m = $("tmenu"); if (m && !e.target.closest(".tpick")) m.classList.remove("show"); });
+  seg($("mmode"), mmode === "apps" ? 1 : 0, (i) => { mmode = i ? "apps" : "search"; $("q").placeholder = i ? "Find an app" : "Search or paste a link"; $("q").value = ""; search(); });
   if (window.BOBBIN_DEMO && !$("q").value) $("q").value = "Biology one shot CQ";
   search();
   update();
 }
 
+let mmode = "search";
+function renderTaskMenu() {
+  const m = $("tmenu");
+  const list = [...S.tasks].sort((a, b) => a.done - b.done);
+  m.innerHTML = list.map((t) => `<button role="menuitem" data-id="${t.id}" class="${t.id === qtask ? "on" : ""}${t.done ? " dn" : ""}"><i style="background:${color(t)}"></i><span>${esc(t.title)}</span>${t.id === S.current && !t.done ? "<em>Now</em>" : ""}<small>${(t.resources || []).length || ""}</small></button>`).join("") || "<p>Add a task first</p>";
+  m.querySelectorAll("button").forEach((b) => b.onclick = () => { qtask = b.dataset.id; m.classList.remove("show"); addedOpen = false; snd("tap"); setTaskLabel(); renderAdded(); });
+}
+function setTaskLabel() {
+  const t = S.tasks.find((x) => x.id === qtask);
+  const l = $("qtask")?.querySelector("span");
+  if (l) l.textContent = t ? t.title : "Add a task first";
+}
 async function search() {
-  const list = await call("search", { q: $("q")?.value || "" });
+  const apps = mmode === "apps";
+  const list = await call(apps ? "app_list" : "search", { q: $("q")?.value || "" });
   const rows = $("rows");
   if (!rows) return;
+  if (apps) {
+    const have = new Set(((S.tasks.find((t) => t.id === qtask) || {}).resources || []).filter((r) => r.type === "app").map((r) => r.exe));
+    rows.innerHTML = `<div class="qr"><span class="k">Other</span><span class="n">Any other app<small>Pick it from your PC</small></span>${pb("Browse", { tone: "plan", icon: "search", cls: "sm", id: "browse" })}</div>` +
+      list.map((r, i) => `<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</span>${pb(have.has(r.resource.exe) ? "Added" : "Add", { tone: "plan", icon: "plus", cls: "sm" + (have.has(r.resource.exe) ? " done" : ""), attrs: `data-i="${i}"` })}</div>`).join("");
+    $("browse").onclick = async (e) => {
+      if (!qtask) { showToast("Add a task first"); return; }
+      const b = e.currentTarget; snd("open");
+      const r = await call("browse_app");
+      if (!r) return;
+      const ns = await call("attach", { id: qtask, resource: r }); if (ns?.tasks) S = ns;
+      burst(b); snd("add"); showToast(`Added ${r.title}. It stays with this task.`); renderAdded();
+    };
+    rows.querySelectorAll("[data-i]").forEach((b) => b.onclick = async () => {
+      if (!qtask) { showToast("Add a task first"); return; }
+      if (b.classList.contains("done")) return;
+      const ns = await call("attach", { id: qtask, resource: list[+b.dataset.i].resource }); if (ns?.tasks) S = ns;
+      b.querySelector(".lb").textContent = "Added"; b.classList.add("done"); burst(b); snd("add"); renderAdded();
+    });
+    return;
+  }
   rows.innerHTML = list.map((r, i) => `<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}<small>${esc(r.detail)}</small></span>${pb(r.pick ? "Pick" : "Add", { tone: "plan", icon: r.pick ? "search" : "plus", cls: "sm", attrs: `data-i="${i}"` })}</div>`).join("");
   rows.querySelectorAll("[data-i]").forEach((b) => b.onclick = async () => {
     const r = list[+b.dataset.i];
@@ -476,9 +525,9 @@ function update() {
   }
   for (const el of have.values()) el.remove();
   $("taskcount").textContent = S.tasks.filter((t) => t.done).length + " / " + S.tasks.length;
-  const sel = $("qtask");
-  if (!qtask || !work.find((t) => t.id === qtask)) qtask = (work.find((t) => t.id === S.current) || work[0] || {}).id || null;
-  sel.innerHTML = work.length ? work.map((t) => `<option value="${t.id}"${t.id === qtask ? " selected" : ""}>${esc(t.title)}</option>`).join("") : "<option>Add a task first</option>";
+  if (!qtask || !S.tasks.find((t) => t.id === qtask)) qtask = (S.tasks.find((t) => t.id === S.current) || work.find((t) => !t.done) || S.tasks[0] || {}).id || null;
+  setTaskLabel();
+  if ($("tmenu")?.classList.contains("show")) renderTaskMenu();
   renderAdded();
   drawDay();
   shownOnce = true;
@@ -493,7 +542,7 @@ function matSub(r) {
   if (r.type === "video") return r.pos >= 5 ? "At " + mmss(r.pos) + (r.dur > 0 ? " of " + mmss(r.dur) : "") : host(r.url);
   if (r.type === "web") return host(r.url);
   if (r.type === "pdf") return "Page " + r.page;
-  return (r.exe || "").split(/[\\/]/).pop().replace(/\.exe$/i, "");
+  return "Stays with this task";
 }
 function renderAdded() {
   const box = $("added");

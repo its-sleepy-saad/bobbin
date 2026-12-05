@@ -184,6 +184,18 @@ fn open_url(url: String) {
 }
 
 #[tauri::command]
+fn app_list(svc: Svc, q: String) -> Value {
+    svc.app_list(&q)
+}
+
+#[tauri::command]
+async fn browse_app(svc: State<'_, Arc<Service>>) -> Result<Value, String> {
+    let s = svc.inner().clone();
+    let r = tauri::async_runtime::spawn_blocking(move || s.browse_app()).await.map_err(|e| e.to_string())?;
+    Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+}
+
+#[tauri::command]
 fn pick_material(svc: Svc, task: String, i: usize) {
     svc.pick_material(&task, i);
 }
@@ -503,7 +515,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             state, onboard, add_task, remove_task, set_done, claim, set_main, set_mins, start_task, attach, set_energy,
             free_day, same_as_yesterday, new_day, sort, pause, end_quiet, search, open_url, respond, hide_card,
-            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version, pick_material, remove_material
+            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version, pick_material, remove_material, app_list, browse_app
         ])
         .run(tauri::generate_context!())
         .expect("Bobbin failed to start");

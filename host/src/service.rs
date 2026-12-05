@@ -35,6 +35,8 @@ pub struct Settings {
     pub shorts: std::collections::HashMap<String, String>,
     /// The planning day the person ended early with "End the day".
     pub ended_day: String,
+    /// Off: no 5-second breath between choosing a material and switching to it.
+    pub skip_breath: bool,
 }
 
 #[derive(Default)]
@@ -311,15 +313,15 @@ impl Service {
                 h.awaiting = if in_browser { Some((n.id.clone(), std::time::Instant::now())) } else { None };
                 drop(h);
                 if in_browser {
-                    self.to_ext(json!({ "type": "nudge", "nudge": n }));
+                    self.to_ext(self.nudge_msg(&n));
                 } else {
                     self.note_drift_window();
-                    self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+                    self.ui.show_card(self.nudge_msg(&n));
                 }
             }
             Action::Ask { task, item, title } if !silent => {
                 let tt = self.engine.lock().unwrap().task(&task).map(|t| t.title.clone()).unwrap_or_default();
-                self.to_ext(json!({ "type": "ask", "task": task, "item": item, "title": title, "taskTitle": tt }));
+                self.to_ext(json!({ "type": "ask", "task": task, "item": item, "title": title, "taskTitle": tt, "breathe": self.breathe(), "count": self.material_count(&task) }));
             }
             Action::Claim { task, title, detail } => {
                 let msg = json!({ "type": "claim", "task": task, "title": title, "detail": detail });
@@ -408,9 +410,10 @@ impl Service {
             "undeliverable" | "nudge_tab_closed" => {
                 self.hub.lock().unwrap().awaiting = None;
                 // The browser couldn't show it (a chrome:// page, for example): use Bobbin's own card.
-                if let Some(n) = self.engine.lock().unwrap().open_nudge.clone() {
+                let open = self.engine.lock().unwrap().open_nudge.clone();
+                if let Some(n) = open {
                     self.note_drift_window();
-                    self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+                    self.ui.show_card(self.nudge_msg(&n));
                 }
             }
             _ => {}
@@ -449,6 +452,20 @@ impl Service {
         self.save();
         self.push_state();
         json!({ "xp": o.xp, "materials": asking })
+    }
+
+    fn material_count(&self, task: &str) -> usize {
+        self.engine.lock().unwrap().task(task).map_or(0, |t| t.resources.len())
+    }
+
+    /// A nudge as the card and the extension get it: with the breathing choice and how many materials wait.
+    fn nudge_msg(&self, n: &Nudge) -> Value {
+        let count = n.task.as_deref().map_or(0, |t| self.material_count(t));
+        json!({ "type": "nudge", "nudge": n, "breathe": self.breathe(), "count": count })
+    }
+
+    pub fn breathe(&self) -> bool {
+        !self.settings.lock().unwrap().skip_breath
     }
 
     fn note_drift_window(&self) {
@@ -496,7 +513,7 @@ impl Service {
             Some((title, rs)) if rs.len() > 1 => {
                 self.leave_drift();
                 let items: Vec<Value> = rs.iter().map(material_json).collect();
-                self.ui.show_card(json!({ "type": "materials", "task": task, "title": title, "items": items }));
+                self.ui.show_card(json!({ "type": "materials", "task": task, "title": title, "items": items, "breathe": self.breathe() }));
                 true
             }
             _ => {
@@ -687,6 +704,9 @@ impl Service {
                 e.profile.wake_said = x as u32 % 1440;
             }
         }
+        if let Some(b) = v["breathe"].as_bool() {
+            self.settings.lock().unwrap().skip_breath = !b;
+        }
         if let Some(m) = v["shorts"].as_object() {
             let mut s = self.settings.lock().unwrap();
             for (k, val) in m {
@@ -748,7 +768,7 @@ impl Service {
             let n = self.engine.lock().unwrap().open_nudge.clone().filter(|n| n.id == id);
             if let Some(n) = n {
                 self.note_drift_window();
-                self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+                self.ui.show_card(self.nudge_msg(&n));
             }
         }
     }
@@ -760,6 +780,34 @@ impl Service {
     }
 
     /// The search bar: apps, recent pages, a pasted link and the clipboard.
+    /// Apps to attach: the default PDF reader first, then everything in the Start menu.
+    pub fn app_list(&self, q: &str) -> Value {
+        let low = q.trim().to_lowercase();
+        let mut out = vec![];
+        if let Some((name, exe)) = win::default_pdf_reader() {
+            if low.is_empty() || name.to_lowercase().contains(&low) || "pdf reader".contains(&low) {
+                out.push(json!({ "kind": "PDF", "name": name, "detail": "Your default PDF reader", "resource": Resource::App { exe, title: name.clone(), arg: String::new() } }));
+            }
+        }
+        let mut apps = self.apps.lock().unwrap().clone();
+        apps.sort_by_key(|(n, _)| n.to_lowercase());
+        apps.dedup_by_key(|(n, _)| n.to_lowercase());
+        for (name, path) in apps {
+            if low.is_empty() || name.to_lowercase().contains(&low) {
+                out.push(json!({ "kind": "App", "name": name, "detail": "", "resource": Resource::App { exe: path, title: name.clone(), arg: String::new() } }));
+                if out.len() >= 80 { break; }
+            }
+        }
+        json!(out)
+    }
+
+    /// Any app picked with Windows' Open box, ready to attach.
+    pub fn browse_app(&self) -> Option<Resource> {
+        let p = win::browse_app()?;
+        let name = p.rsplit(['\\', '/']).next().unwrap_or(&p).rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_else(|| p.clone());
+        Some(Resource::App { exe: p, title: name, arg: String::new() })
+    }
+
     pub fn search(&self, q: &str) -> Value {
         let q = q.trim();
         let low = q.to_lowercase();
@@ -836,7 +884,7 @@ pub fn material_json(r: &Resource) -> Value {
         Resource::Video { url, pos, dur, .. } => ("Video", if *pos >= 5.0 { format!("At {}{}", mmss(*pos), if *dur > 0.0 { format!(" of {}", mmss(*dur)) } else { String::new() }) } else { host_of(url) }),
         Resource::Web { url, .. } => ("Page", host_of(url)),
         Resource::Pdf { page, .. } => ("PDF", format!("Page {page}")),
-        Resource::App { exe, .. } => ("App", exe.rsplit(['\\', '/']).next().unwrap_or(exe).trim_end_matches(".exe").to_string()),
+        Resource::App { exe, .. } => ("App", exe.rsplit(['\\', '/']).next().unwrap_or(exe).trim_end_matches(".exe").trim_end_matches(".lnk").to_string()),
     };
     json!({ "kind": kind, "title": r.title(), "sub": sub })
 }

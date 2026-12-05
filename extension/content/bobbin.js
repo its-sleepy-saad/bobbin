@@ -142,18 +142,20 @@
       .ask button:active{transform:scale(.93);transition-duration:.08s}
       .breath{position:fixed;inset:0;background:#8b8ef6;color:#1b1b1d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-size:18px;font-weight:600;opacity:0;transition:opacity .22s}
       .breath.show{opacity:1}
-      .breath i{width:120px;height:120px;border-radius:50%;border:2px solid #1b1b1d;background:rgba(27,27,29,.1);animation:br 1.8s cubic-bezier(.65,0,.35,1)}
-      @keyframes br{0%{transform:scale(.6)}55%{transform:scale(1.12)}100%{transform:scale(1)}}
+      .breath i{width:80px;height:80px;border-radius:50%;border:2px solid #1b1b1d;background:rgba(27,27,29,.1);animation:br 5s cubic-bezier(.65,0,.35,1) forwards;margin-bottom:30px}
+      @keyframes br{50%{transform:scale(1.9)}100%{transform:scale(1)}}
       .sp{position:fixed;pointer-events:none;border-radius:2px}
-      .card.hot{background:#2a1918;box-shadow:0 0 0 1.5px rgba(255,82,64,.6),0 12px 32px rgba(255,82,64,.28);animation:hot 1.6s cubic-bezier(.65,0,.35,1) infinite}
-      .card.hot.show{opacity:1;transform:none}
-      @keyframes hot{50%{box-shadow:0 0 0 1.5px rgba(255,82,64,.9),0 12px 38px rgba(255,82,64,.45)}}
-      .clock i{align-self:center;width:10px;height:10px;border-radius:50%;background:#ff5240;animation:rec 1s steps(2) infinite;flex:none}
-      @keyframes rec{50%{opacity:.25}}
-      .clock{display:flex;align-items:baseline;gap:10px;margin:4px 0 14px}
-      .clock b{font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:64px;line-height:.95;color:#ff5240;font-variant-numeric:tabular-nums}
-      .clock span{font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:24px;text-transform:uppercase;color:#f2f1ee;opacity:.85}
-      @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+      .card.hot{padding:0;display:flex;overflow:hidden;width:440px}
+      .blk{width:176px;flex:none;box-sizing:border-box;background:#ff5240;color:#1b1b1d;padding:16px 16px 14px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+      .blk i{width:10px;height:10px;border-radius:50%;background:#1b1b1d;animation:rec 1s steps(2) infinite}
+      @keyframes rec{50%{opacity:.2}}
+      .blk b{display:block;font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:64px;line-height:.88;font-variant-numeric:tabular-nums}
+      .blk span{font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:20px;text-transform:uppercase}
+      .acts{flex:1;min-width:0;padding:14px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+      .acts .pri{width:100%;flex:none;min-height:48px}
+      .acts .pri .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .acts .sec{min-height:40px;font-size:14px;color:#aeada9}
+      .breath small{font-size:15px;font-weight:500;opacity:.7}
     </style>`;
     (document.body || document.documentElement).appendChild(root);
     return shadow;
@@ -207,7 +209,10 @@
     c.classList.remove("show");
     setTimeout(() => c.remove(), 180);
   }
-  function showCard({ kind, label, title, body, primary, secondary, input, off_secs }, onPrimary, onSecondary) {
+  // When each off-course stretch began, by nudge id, so a card shown again keeps counting instead of starting over.
+  const starts = new Map();
+  const since = (id, secs) => { if (!starts.has(id)) starts.set(id, Date.now() - secs * 1000); return starts.get(id); };
+  function showCard({ id, kind, label, title, body, primary, secondary, input, off_secs }, onPrimary, onSecondary) {
     const s = ui();
     closeCard();
     const c = document.createElement("div");
@@ -216,14 +221,13 @@
     c.querySelector(".kind").textContent = label;
     c.querySelector(".kind").style.background = KIND_COLOR[kind] || COLORS.plan;
     if (off_secs > 0) {
-      // Off course: a red clock that keeps running instead of a title and subtext.
+      // Off course: a red block with a clock that keeps running, the actions beside it.
       c.classList.add("hot");
-      c.querySelector(".kind").remove();
-      c.querySelector("h3").outerHTML = '<div class="clock"><i></i><b></b><span>off course</span></div>';
-      c.querySelector("p").remove();
-      const b = c.querySelector(".clock b"), t0 = Date.now();
-      b.textContent = clock(off_secs);
-      ticker = setInterval(() => { b.textContent = clock(off_secs + Math.floor((Date.now() - t0) / 1000)); }, 1000);
+      c.innerHTML = '<div class="blk"><i></i><div><b></b><span>Off course</span></div></div><div class="acts"><button class="pri"><span class="lb"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#1b1b1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button><button class="sec"></button></div>';
+      const b = c.querySelector(".blk b"), t0 = since(id, off_secs);
+      const tick = () => { b.textContent = clock(Math.max(off_secs, Math.floor((Date.now() - t0) / 1000))); };
+      tick();
+      ticker = setInterval(tick, 1000);
     } else {
       c.querySelector("h3").textContent = title;
       c.querySelector("p").textContent = body;
@@ -238,15 +242,18 @@
     card = c;
     requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add("show")));
   }
-  function breath(text) {
+  // The breath before switching: 5 seconds, in then out. `then` runs when it ends.
+  function breath(text, then) {
     const s = ui();
     const b = document.createElement("div");
     b.className = "breath";
-    b.innerHTML = "<i></i><span></span>";
-    b.querySelector("span").textContent = text;
+    b.innerHTML = "<i></i><span></span><small></small>";
+    b.querySelector("span").textContent = "Breathe in";
+    b.querySelector("small").textContent = text;
     s.appendChild(b);
     requestAnimationFrame(() => b.classList.add("show"));
-    setTimeout(() => { b.classList.remove("show"); setTimeout(() => b.remove(), 250); }, 1900);
+    setTimeout(() => { b.querySelector("span").textContent = "Breathe out"; }, 2500);
+    setTimeout(() => { b.classList.remove("show"); setTimeout(() => b.remove(), 250); then && then(); }, 5000);
   }
   let askEl = null;
   function ask(m) {
@@ -258,7 +265,12 @@
     a.querySelector("span").textContent = `Is this for ${m.taskTitle || "your task"}?`;
     const done = (yes) => { send({ type: "ask_answer", task: m.task, item: m.item, yes }); a.classList.remove("show"); setTimeout(() => a.remove(), 300); };
     a.querySelector(".yes").onclick = () => { sound("tap"); done(true); };
-    a.querySelector(".no").onclick = (e) => { sprinkles(e.currentTarget); sound("chime"); breath(`Breathe in. ${m.taskTitle || "Your task"} is ready.`); done(false); };
+    a.querySelector(".no").onclick = (e) => {
+      sprinkles(e.currentTarget); sound("chime");
+      // More than one material: Bobbin asks which one first, and the breath comes after that choice.
+      if (m.breathe && (m.count || 0) <= 1) { a.classList.remove("show"); breath(`${m.taskTitle || "Your task"} is next`, () => done(false)); }
+      else done(false);
+    };
     sound("swoosh");
     s.appendChild(a);
     askEl = a;
@@ -287,11 +299,15 @@
       const n = m.nudge;
       showCard({ ...n, input: n.kind === "reflect" },
         (btn, text) => {
-          const switching = !!n.task && ["drift", "work_due", "fun_done"].includes(n.kind);
-          if (switching) { sound("chime"); breath(`Breathe in. ${n.primary.replace(/^Switch to /, "")} is ready.`); }
-          else { sprinkles(btn); sound("done"); }
-          send({ type: "nudge_response", id: n.id, choice: "primary", text });
-          setTimeout(closeCard, switching ? 0 : 380);
+          const switching = !!n.task && ["drift", "work_due", "fun_done", "break_over"].includes(n.kind);
+          const answer = () => send({ type: "nudge_response", id: n.id, choice: "primary", text });
+          if (switching) {
+            sound("chime");
+            closeCard();
+            // One material: breathe here, then switch. Several: Bobbin's own card asks which, and breathes after.
+            if (m.breathe && (m.count || 0) <= 1) breath(`${n.primary.replace(/^(Switch to|Back to) /, "")} is next`, answer);
+            else answer();
+          } else { sprinkles(btn); sound("done"); answer(); setTimeout(closeCard, 380); }
         },
         () => { sound("soft"); send({ type: "nudge_response", id: n.id, choice: "secondary" }); });
       send({ type: "shown", id: n.id });

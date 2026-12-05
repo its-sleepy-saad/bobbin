@@ -33,6 +33,9 @@ pub struct Profile {
     pub nights: Vec<u32>,
     /// Thompson-sampling counts per nudge type: [successes + 1, failures + 1].
     pub bandit: HashMap<String, [u32; 2]>,
+    /// Apps attached to a task stay with it: the next time a task with that name is added, they come along.
+    #[serde(default)]
+    pub task_apps: HashMap<String, Vec<Resource>>,
 }
 
 impl Default for Profile {
@@ -42,7 +45,7 @@ impl Default for Profile {
             bandit.insert(k.to_string(), [1, 1]);
         }
         bandit.insert("reflect".into(), [2, 1]);
-        Profile { max_drift_s: 90, max_drift_said: 90, zone_idle: 12, attention: 25.0, doom_threshold: 0.6, sleep_said: 23 * 60, wake_said: 7 * 60 + 30, nights: vec![], bandit }
+        Profile { max_drift_s: 90, max_drift_said: 90, zone_idle: 12, attention: 25.0, doom_threshold: 0.6, sleep_said: 23 * 60, wake_said: 7 * 60 + 30, nights: vec![], bandit, task_apps: HashMap::new() }
     }
 }
 
@@ -81,6 +84,8 @@ struct Drift {
     threshold: u32,
     /// When Bobbin asked "Is this for X?" about unclear content, in drift seconds.
     asked_at: Option<u32>,
+    /// Seconds spent back on plan or somewhere neutral since the last drift. Only a real return clears the timer.
+    calm: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -291,6 +296,11 @@ impl Engine {
         if self.tasks.is_empty() {
             t.main = true;
         }
+        for r in self.profile.task_apps.get(&app_key(&t.title)).cloned().unwrap_or_default() {
+            if !t.resources.contains(&r) {
+                t.resources.push(r);
+            }
+        }
         self.tasks.push(t);
         self.layout();
     }
@@ -358,9 +368,22 @@ impl Engine {
     }
 
     pub fn attach(&mut self, id: &str, r: Resource) {
+        let mut remember = None;
         if let Some(t) = self.task_mut(id) {
+            if t.resources.contains(&r) {
+                return;
+            }
             t.tags.push(r.title().to_string());
-            t.resources.push(r);
+            if matches!(r, Resource::App { .. }) {
+                remember = Some(app_key(&t.title));
+            }
+            t.resources.push(r.clone());
+        }
+        if let Some(k) = remember {
+            let list = self.profile.task_apps.entry(k).or_default();
+            if !list.contains(&r) {
+                list.push(r);
+            }
         }
     }
 
@@ -375,12 +398,21 @@ impl Engine {
         Some(r)
     }
 
+    /// Seconds off course right now.
+    pub fn drift_secs(&self) -> u32 {
+        self.drift.secs
+    }
+
     pub fn remove_resource(&mut self, id: &str, i: usize) {
-        if let Some(t) = self.task_mut(id) {
-            if i < t.resources.len() {
-                let r = t.resources.remove(i);
-                t.tags.retain(|g| g != r.title());
-            }
+        let Some(t) = self.task_mut(id) else { return };
+        if i >= t.resources.len() {
+            return;
+        }
+        let r = t.resources.remove(i);
+        t.tags.retain(|g| g != r.title());
+        let k = app_key(&t.title);
+        if let Some(list) = self.profile.task_apps.get_mut(&k) {
+            list.retain(|x| x != &r);
         }
     }
 
@@ -529,20 +561,23 @@ impl Engine {
         }
 
         // Back on plan after drifting: a "came back" tick
-        if c.verdict == Verdict::On {
-            if self.drift.secs >= 180 {
-                self.stats.came_back.push(now);
+        // A quick stop on a new tab, File Explorer or the lecture doesn't reset the off-course clock:
+        // it pauses, and clears only after a minute away from drift.
+        if matches!(c.verdict, Verdict::On | Verdict::Free | Verdict::Fun) && self.drift.secs > 0 {
+            self.drift.calm += dt;
+            if self.drift.calm >= 60 || c.verdict == Verdict::Fun {
+                if c.verdict == Verdict::On && self.drift.secs >= 180 {
+                    self.stats.came_back.push(now);
+                }
+                self.drift = Drift::default();
             }
-            self.drift = Drift::default();
-        }
-        if matches!(c.verdict, Verdict::Free | Verdict::Fun) {
-            self.drift = Drift::default();
         }
 
         // Goal drift: step in once drift passes the limit (1:30 by default).
         if c.verdict.is_drift() {
             if let Some(t) = &task {
                 self.drift.secs += dt;
+                self.drift.calm = 0;
                 self.stats.drift_min += m;
                 self.drift_items.entry(c.item.clone()).or_insert((c.item_title.clone(), 0)).1 += m;
                 let thr = self.profile.max_drift_s.max(30);
@@ -920,4 +955,8 @@ impl Engine {
 
 pub fn short(s: &str, n: usize) -> String {
     if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n - 1).collect::<String>().trim_end()) }
+}
+
+fn app_key(title: &str) -> String {
+    title.trim().to_lowercase()
 }

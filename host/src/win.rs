@@ -292,3 +292,40 @@ pub fn start_menu_apps() -> Vec<(String, String)> {
     out.dedup_by(|a, b| a.0 == b.0);
     out
 }
+
+/// The app Windows opens PDFs with: (its name, its exe).
+pub fn default_pdf_reader() -> Option<(String, String)> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_NONE, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME};
+        let ext: Vec<u16> = ".pdf".encode_utf16().chain(std::iter::once(0)).collect();
+        let query = |what| unsafe {
+            let mut buf = [0u16; 1024];
+            let mut n = buf.len() as u32;
+            if AssocQueryStringW(ASSOCF_NONE, what, ext.as_ptr(), std::ptr::null(), buf.as_mut_ptr(), &mut n) != 0 {
+                return None;
+            }
+            let s = String::from_utf16_lossy(&buf[..(n as usize).saturating_sub(1)]);
+            Some(s.trim_end_matches('\0').to_string())
+        };
+        let exe = query(ASSOCSTR_EXECUTABLE).filter(|e| !e.is_empty())?;
+        let name = query(ASSOCSTR_FRIENDLYAPPNAME).filter(|n| !n.is_empty()).unwrap_or_else(|| "PDF reader".into());
+        return Some((name, exe));
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// Windows' own "Open" box, for picking any app. Blocks until the person picks or cancels.
+pub fn browse_app() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let script = "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = 'Add an app to Bobbin'; $d.Filter = 'Apps and shortcuts|*.exe;*.lnk;*.bat;*.cmd|All files|*.*'; $d.InitialDirectory = [Environment]::GetFolderPath('ProgramFiles'); if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.FileName) }";
+        let out = std::process::Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script]).creation_flags(0x0800_0000).output().ok()?;
+        let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        return if p.is_empty() { None } else { Some(p) };
+    }
+    #[allow(unreachable_code)]
+    None
+}

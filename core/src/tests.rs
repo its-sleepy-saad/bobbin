@@ -333,3 +333,26 @@ fn off_course_nudge_counts_up_and_picked_material_comes_first() {
     e.remove_resource("chem", 0);
     assert_eq!(e.task("chem").unwrap().resources.len(), 1);
 }
+
+#[test]
+fn apps_stay_with_a_task_and_quick_stops_keep_the_clock() {
+    let mut e = engine();
+    let code = Resource::App { exe: "C:/Apps/Code.exe".into(), title: "VS Code".into(), arg: String::new() };
+    e.attach("chem", code.clone());
+    e.new_day("2026-12-06");
+    e.remove_task("chem");
+    let mut t = chem();
+    t.id = String::new();
+    t.resources.clear();
+    e.add_task(t);
+    assert!(e.tasks[0].resources.contains(&code));
+
+    let mut e = engine15();
+    let newtab = Activity { source: "browser".into(), url: "chrome://newtab/".into(), title: "New Tab".into(), ..Default::default() };
+    let doc = video("otto", "The Rise and Fall of the Ottoman Empire", 0.0, true);
+    for k in 1..=3 { e.tick(at(k), 600, &shorts(), &[], &WordOverlap); }
+    e.tick(at(4), 600, &newtab, &[], &WordOverlap);
+    e.tick(at(5), 600, &shorts(), &[], &WordOverlap);
+    let _ = doc;
+    assert_eq!(e.drift_secs(), 60);
+}

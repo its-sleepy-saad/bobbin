@@ -233,16 +233,26 @@ details.grp .chips{padding-bottom:14px}
 .nc .row{justify-content:flex-end}
 .nc .vb{--c:var(--plan);width:44px;height:44px;border-radius:50%;background:var(--plan);display:grid;place-items:center;flex:none}
 .nc .vb svg{width:26px;height:26px}
-/* Off course: the timer keeps running and the card glows red */
-.nc.hot{background:color-mix(in srgb,var(--drift) 11%,var(--card));box-shadow:0 0 0 1.5px color-mix(in srgb,var(--drift) 55%,transparent),0 6px 16px color-mix(in srgb,var(--drift) 28%,transparent);animation:hot 1.6s var(--io) infinite}
-@keyframes hot{50%{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--drift) 85%,transparent),0 6px 18px color-mix(in srgb,var(--drift) 42%,transparent)}}
-.nc .clock i{align-self:center;flex:none;width:10px;height:10px;border-radius:50%;background:var(--drift);animation:rec 1s steps(2) infinite}
-@keyframes rec{50%{opacity:.25}}
-.nc .clock{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
-.nc .clock b{font:700 64px/0.95 "Barlow Condensed",sans-serif;color:var(--drift);letter-spacing:.01em;font-variant-numeric:tabular-nums;display:inline-block}
-.nc .clock b.t{animation:tk .26s var(--out)}
-@keyframes tk{from{transform:scale(1.04)}}
-.nc .clock span{font:700 24px "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--ink);opacity:.85}
+/* Off course: a solid red block with a running clock, actions beside it */
+.nc.hot{padding:0;display:flex;overflow:hidden}
+.nc .ocb{width:176px;flex:none;box-sizing:border-box;background:var(--drift);color:#1b1b1d;padding:16px 16px 14px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.nc .ocb .rec{width:10px;height:10px;border-radius:50%;background:#1b1b1d;animation:rec 1s steps(2) infinite}
+@keyframes rec{50%{opacity:.2}}
+.nc .ocb b{display:block;font:700 64px/.88 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.nc .ocb span{font:700 20px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.nc .acts{flex:1;min-width:0;padding:14px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.nc .acts .pb{width:100%;justify-content:space-between;min-height:48px}
+.nc .acts .pb .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghostb{border:0;border-radius:999px;background:var(--raise);color:var(--sec);font:600 14px Barlow,sans-serif;min-height:40px;padding:0 18px;cursor:pointer;transition:transform .15s var(--out)}
+.ghostb:active{transform:scale(.96)}
+/* The breath */
+.breathe{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0 2px;text-align:center}
+.breathe .orb{width:120px;height:120px;display:grid;place-items:center;margin-bottom:8px}
+.breathe .orb i{width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--plan) 28%,transparent);border:2px solid var(--plan);animation:orb 5s var(--io) forwards}
+@keyframes orb{50%{transform:scale(2)}100%{transform:scale(1)}}
+.breathe b.disp{font-size:30px;margin:0}
+.breathe>span{color:var(--sec);font-size:15px;margin-bottom:10px}
+@media (prefers-reduced-motion:reduce){.breathe .orb i{animation:none}}
 /* Which material */
 .nc .mats{display:flex;flex-direction:column;gap:6px;margin:10px 0 12px;max-height:300px;overflow:auto}
 .mat{display:flex;align-items:center;gap:12px;border:0;border-radius:14px;background:var(--raise);color:var(--ink);padding:10px 8px 10px 12px;font:inherit;text-align:left;cursor:pointer;transition:transform .15s var(--out),background-color .2s}
@@ -414,3 +424,25 @@ html,body{overflow:hidden}
 .claim.upd.show{transform:none}
 .claim.upd b{font-size:22px}
 .sl{fill:var(--mute);font:500 12px Barlow,sans-serif}
+/* Task chooser for Add material */
+.tpick{position:relative}
+.tpick>.btn{display:flex;align-items:center;gap:6px;max-width:220px}
+.tpick>.btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpick>.btn svg{width:15px;height:15px;flex:none}
+.tmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:240px;max-height:320px;overflow:auto;background:var(--card);border-radius:16px;padding:6px;box-shadow:0 0 0 1px var(--line),0 14px 34px rgba(0,0,0,.35);opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top right;pointer-events:none;transition:opacity .18s var(--out),transform .22s var(--out)}
+.tmenu.show{opacity:1;transform:none;pointer-events:auto}
+.tmenu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;padding:10px 10px;border-radius:10px;cursor:pointer}
+.tmenu button:hover,.tmenu button.on{background:var(--raise)}
+.tmenu button i{width:10px;height:10px;border-radius:50%;flex:none}
+.tmenu button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmenu button em{font-style:normal;font-size:12px;font-weight:600;color:var(--on);background:var(--plan);border-radius:999px;padding:1px 8px}
+.tmenu button small{color:var(--mute);font-size:13px;min-width:12px;text-align:right}
+.tmenu button.dn span{color:var(--mute);text-decoration:line-through}
+.tmenu p{margin:8px 10px;color:var(--sec)}
+.mrow{justify-content:space-between;align-items:flex-start;gap:12px;margin:0 0 4px}
+.mrow .added{flex:1;margin:0}
+.mrow .seg button{min-height:30px;font-size:14px}
+.bdemo{width:44px;height:44px;display:grid;place-items:center}
+.bdemo i{width:18px;height:18px;border-radius:50%;border:2px solid var(--plan);background:color-mix(in srgb,var(--plan) 25%,transparent)}
+.bdemo i.go{animation:bdemo 5s var(--io)}
+@keyframes bdemo{50%{transform:scale(2.2)}}
