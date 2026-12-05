@@ -8,12 +8,14 @@ const nc = document.getElementById("nc");
 const tone = { drift: "var(--coral)", work_due: "var(--coral)", fun_done: "var(--fun)", pre_break: "var(--fun)", body_break: "var(--fun)", wind_down: "var(--plan)", break_over: "var(--fun)" };
 const SWITCHING = ["drift", "work_due", "fun_done", "break_over"];
 
-let ticker = 0, breathT = 0;
+let ticker = 0;
 // When each off-course stretch started, by nudge id: the card can be shown again (a fallback, a re-send) without the clock jumping back.
 const since = new Map();
 const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") : Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0");
 
-function stop() { clearInterval(ticker); clearTimeout(breathT); }
+function stop() { clearInterval(ticker); }
+// A card that isn't focused can swallow the first click; take focus as soon as the mouse is over it.
+nc.addEventListener("pointerenter", () => call("card_focus"));
 function close(after) {
   stop();
   nc.classList.remove("show");
@@ -27,24 +29,11 @@ function present(sound = "open") {
   if (sound) snd(sound);
 }
 
-// Five seconds: breathe in, breathe out, then go.
-function breathe(title, then) {
-  stop();
-  nc.className = "nc show";
-  nc.innerHTML = `<div class="breathe"><div class="orb"><i></i></div><b class="disp" id="bt">Breathe in</b><span>${esc(title)} is next</span>${pb("Skip", { tone: "ghost", icon: "", id: "bskip", cls: "sm" })}</div>`;
-  present(null);
-  snd("chime");
-  const go = () => { stop(); close(then); };
-  breathT = setTimeout(() => { const b = document.getElementById("bt"); if (b) b.textContent = "Breathe out"; breathT = setTimeout(go, 2500); }, 2500);
-  document.getElementById("bskip").onclick = () => { snd("tap"); go(); };
-}
-
 function nudge(n, m) {
   stop();
   const hot = n.off_secs > 0;
   nc.className = "nc" + (hot ? " hot" : "");
   const switching = !!n.task && SWITCHING.includes(n.kind);
-  const many = (m.count || 0) > 1;
   if (hot) {
     if (!since.has(n.id)) since.set(n.id, Date.now() - n.off_secs * 1000);
     const t0 = since.get(n.id), secs = () => Math.max(n.off_secs, Math.floor((Date.now() - t0) / 1000));
@@ -62,11 +51,10 @@ function nudge(n, m) {
   const answer = () => call("respond", { id: n.id, primary: true, text: txt() });
   document.getElementById("pri").onclick = async (e) => {
     burst(e.currentTarget.querySelector(".ic") || e.currentTarget);
-    if (switching && many) { snd("tap"); await answer(); return; } // the "which one" card replaces this one
-    if (switching && m.breathe) { breathe(n.primary.replace(/^(Switch to|Back to) /, ""), answer); return; }
     snd(switching ? "chime" : "useful");
-    await answer();
-    close();
+    const r = await answer();
+    // With several materials, the "which one" card replaces this one; otherwise the breath (if on) takes over the screen.
+    if (!r?.materials) close();
   };
   document.getElementById("sec").onclick = async () => { snd("soft"); await call("respond", { id: n.id, primary: false, text: txt() }); close(); };
 }
@@ -79,9 +67,9 @@ function materials(m) {
     <div class="row">${pb("Not now", { tone: "ghost", icon: "", id: "sec", cls: "sm" })}</div>`;
   nc.querySelectorAll(".mat").forEach((b) => b.onclick = () => {
     burst(b.querySelector(".go"));
-    const go = () => call("pick_material", { task: m.task, i: +b.dataset.i });
-    if (m.breathe) breathe(m.items[+b.dataset.i].title, go);
-    else { snd("chime"); go(); close(); }
+    snd("chime");
+    call("pick_material", { task: m.task, i: +b.dataset.i });
+    close();
   });
   document.getElementById("sec").onclick = () => { snd("close"); close(); };
 }

@@ -147,6 +147,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .res{position:relative;overflow:hidden;transition:height .3s var(--io)}
 .res .fade{position:absolute;left:0;right:0;bottom:0;height:44px;background:linear-gradient(color-mix(in srgb,var(--card) 0%,transparent),color-mix(in srgb,var(--card) 70%,transparent) 55%,var(--card));pointer-events:none;transition:opacity .22s var(--out)}
 .res.open .fade{opacity:0}
+.res.open{overflow-y:auto;overscroll-behavior:contain}
+.qh{font:600 12px Barlow,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);padding:12px 0 2px}
 .qr{display:flex;align-items:center;gap:12px;height:56px}
 .qr .k{width:72px;flex:none;font-size:13px;color:var(--mute)}
 .qr .n{flex:1;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.qr .n small{display:block;color:var(--sec);font-size:13px;overflow:hidden;text-overflow:ellipsis}
@@ -275,7 +277,7 @@ details.grp .chips{padding-bottom:14px}
 .added .list{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s var(--out)}
 .added.open .list{grid-template-rows:1fr}
 .added .list>div{overflow:hidden;display:flex;flex-direction:column;gap:6px}
-.added.open .list>div{padding-top:6px}
+.added.open .list>div{padding-bottom:10px}
 .added .mat{cursor:default;background:var(--raise)!important}
 .mat .k{min-width:44px;text-align:center}
 
@@ -439,10 +441,29 @@ html,body{overflow:hidden}
 .tmenu button small{color:var(--mute);font-size:13px;min-width:12px;text-align:right}
 .tmenu button.dn span{color:var(--mute);text-decoration:line-through}
 .tmenu p{margin:8px 10px;color:var(--sec)}
-.mrow{justify-content:space-between;align-items:flex-start;gap:12px;margin:0 0 4px}
-.mrow .added{flex:1;margin:0}
-.mrow .seg button{min-height:30px;font-size:14px}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 12px}
+.mrow .seg button{min-height:32px;font-size:14px}
+.addedT{border:0;background:var(--raise);color:var(--sec);border-radius:999px;min-height:40px;padding:0 12px 0 14px;font:600 13px Barlow,sans-serif;letter-spacing:.05em;text-transform:uppercase;display:flex;align-items:center;gap:6px;cursor:pointer;transition:transform .15s var(--out)}
+.addedT:active{transform:scale(.96)}
+.addedT svg{width:14px;height:14px;transition:transform .22s var(--out)}
+.addedT.open svg{transform:rotate(180deg)}
+.added{margin:0 0 4px}
+.added:not(.open){margin:0}
 .bdemo{width:44px;height:44px;display:grid;place-items:center}
 .bdemo i{width:18px;height:18px;border-radius:50%;border:2px solid var(--plan);background:color-mix(in srgb,var(--plan) 25%,transparent)}
 .bdemo i.go{animation:bdemo 5s var(--io)}
 @keyframes bdemo{50%{transform:scale(2.2)}}
+/* Full-screen breath */
+.breathwin{margin:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Barlow,system-ui,sans-serif}
+.bw{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;transition:opacity .35s var(--out)}
+.bw.go{opacity:1}
+.bw.out{opacity:0;transition-duration:.5s}
+.bw .orb{width:360px;height:360px;display:grid;place-items:center;margin-bottom:24px}
+.bw .orb i{width:150px;height:150px;border-radius:50%;background:color-mix(in srgb,var(--plan) 22%,transparent);border:3px solid var(--plan)}
+.bw.go .orb i{animation:orbb 5s var(--io) forwards}
+@keyframes orbb{50%{transform:scale(2.2)}100%{transform:scale(1)}}
+.bw b.disp{font-size:64px;letter-spacing:.01em}
+.bw>span{color:var(--sec);font-size:20px;margin-bottom:28px}
+@media (prefers-reduced-motion:reduce){.bw.go .orb i{animation:none}}
+.addedT[hidden]{display:none}
+.panel .optrow{justify-content:flex-start}

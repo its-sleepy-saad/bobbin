@@ -18,7 +18,12 @@ type Pending = Arc<Mutex<Option<Value>>>;
 struct TauriUi {
     app: AppHandle,
     pending: Pending,
+    breath: BreathMsg,
 }
+
+/// The breath to show, kept until the breath window says it has loaded.
+#[derive(Clone, Default)]
+struct BreathMsg(Arc<Mutex<Option<Value>>>);
 
 impl Ui for TauriUi {
     fn emit(&self, event: &str, payload: Value) {
@@ -40,6 +45,65 @@ impl Ui for TauriUi {
     }
     fn show_main(&self) {
         show_main(&self.app);
+    }
+    fn show_breath(&self, title: &str) -> bool {
+        let Some(w) = self.app.get_webview_window("breath") else { return false };
+        let msg = json!({ "title": title });
+        *self.breath.0.lock().unwrap() = Some(msg.clone());
+        // Cover the whole screen the person is looking at (the one with the mouse on it).
+        let mon = self.app.cursor_position().ok().and_then(|p| self.app.monitor_from_point(p.x, p.y).ok().flatten()).or_else(|| self.app.primary_monitor().ok().flatten());
+        if let Some(m) = mon {
+            let _ = w.set_position(*m.position());
+            let _ = w.set_size(*m.size());
+        }
+        let _ = w.set_always_on_top(true);
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = self.app.emit_to("breath", "breath", msg);
+        // If the page never answers, don't leave the screen covered: switch and close after 9 s.
+        let app = self.app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(9));
+            if app.get_webview_window("breath").and_then(|w| w.is_visible().ok()).unwrap_or(false) {
+                end_breath(&app);
+            }
+        });
+        true
+    }
+}
+
+/// Switch while the breath still covers the screen, then fade it away onto the material.
+fn end_breath(app: &AppHandle) {
+    app.state::<Arc<Service>>().finish_switch();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(650));
+        if let Some(w) = app.get_webview_window("breath") {
+            let _ = w.hide();
+        }
+    });
+}
+
+#[tauri::command]
+fn breath_ready(app: AppHandle, b: State<BreathMsg>) {
+    if let Some(m) = b.0.lock().unwrap().clone() {
+        if app.get_webview_window("breath").and_then(|w| w.is_visible().ok()).unwrap_or(false) {
+            let _ = app.emit_to("breath", "breath", m);
+        }
+    }
+}
+
+#[tauri::command]
+fn breath_done(app: AppHandle, b: State<BreathMsg>) {
+    *b.0.lock().unwrap() = None;
+    end_breath(&app);
+}
+
+/// The mouse is over the card: take focus so the first click counts.
+#[tauri::command]
+fn card_focus(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("card") {
+        let _ = w.set_focus();
     }
 }
 
@@ -438,7 +502,9 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let pending: Pending = Arc::new(Mutex::new(None));
-            let ui = Arc::new(TauriUi { app: handle.clone(), pending: pending.clone() });
+            let breath = BreathMsg::default();
+            app.manage(breath.clone());
+            let ui = Arc::new(TauriUi { app: handle.clone(), pending: pending.clone(), breath });
             let svc = Service::new(&dir.join("bobbin.db"), ui);
             app.manage(pending);
             // Let the browser extension find Bobbin and connect on its own.
@@ -515,7 +581,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             state, onboard, add_task, remove_task, set_done, claim, set_main, set_mins, start_task, attach, set_energy,
             free_day, same_as_yesterday, new_day, sort, pause, end_quiet, search, open_url, respond, hide_card,
-            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version, pick_material, remove_material, app_list, browse_app
+            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version, pick_material, remove_material, app_list, browse_app, breath_ready, breath_done, card_focus
         ])
         .run(tauri::generate_context!())
         .expect("Bobbin failed to start");

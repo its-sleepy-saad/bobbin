@@ -265,12 +265,7 @@
     a.querySelector("span").textContent = `Is this for ${m.taskTitle || "your task"}?`;
     const done = (yes) => { send({ type: "ask_answer", task: m.task, item: m.item, yes }); a.classList.remove("show"); setTimeout(() => a.remove(), 300); };
     a.querySelector(".yes").onclick = () => { sound("tap"); done(true); };
-    a.querySelector(".no").onclick = (e) => {
-      sprinkles(e.currentTarget); sound("chime");
-      // More than one material: Bobbin asks which one first, and the breath comes after that choice.
-      if (m.breathe && (m.count || 0) <= 1) { a.classList.remove("show"); breath(`${m.taskTitle || "Your task"} is next`, () => done(false)); }
-      else done(false);
-    };
+    a.querySelector(".no").onclick = (e) => { sprinkles(e.currentTarget); sound("chime"); done(false); };
     sound("swoosh");
     s.appendChild(a);
     askEl = a;
@@ -304,9 +299,8 @@
           if (switching) {
             sound("chime");
             closeCard();
-            // One material: breathe here, then switch. Several: Bobbin's own card asks which, and breathes after.
-            if (m.breathe && (m.count || 0) <= 1) breath(`${n.primary.replace(/^(Switch to|Back to) /, "")} is next`, answer);
-            else answer();
+            // Bobbin takes it from here: which material (if needed), then the full-screen breath (if on), then the switch.
+            answer();
           } else { sprinkles(btn); sound("done"); answer(); setTimeout(closeCard, 380); }
         },
         () => { sound("soft"); send({ type: "nudge_response", id: n.id, choice: "secondary" }); });

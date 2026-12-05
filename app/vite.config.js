@@ -7,6 +7,6 @@ export default defineConfig({
   build: {
     outDir: "dist",
     target: "es2021",
-    rollupOptions: { input: { main: resolve(__dirname, "index.html"), card: resolve(__dirname, "card.html") } }
+    rollupOptions: { input: { main: resolve(__dirname, "index.html"), card: resolve(__dirname, "card.html"), breath: resolve(__dirname, "breath.html") } }
   }
 });

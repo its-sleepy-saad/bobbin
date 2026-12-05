@@ -140,15 +140,23 @@ export const pb = (label, { icon = "right", tone = "", id = "", left = false, cl
   `<button class="pb ${tone} ${left ? "l" : ""} ${cls}"${id ? ` id="${id}"` : ""} ${attrs}>${left ? `<span class="ic">${ICON[icon]}</span>` : ""}<span class="lb">${label}</span>${left ? "" : icon ? `<span class="ic">${ICON[icon]}</span>` : ""}</button>`;
 export const dur = (m) => Math.floor(m / 60) + "H " + String(m % 60).padStart(2, "0") + "M";
 
+// Daylight: light from 6 AM to 6 PM, dark the rest of the time.
+const isDay = () => { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h >= 6 && h < 18; };
+let dayTimer = 0;
+function paint(mode) { const r = document.documentElement; if (r.dataset.mode !== mode) { r.style.colorScheme = mode; r.dataset.mode = mode; } }
 export function setTheme(v) {
-  const r = document.documentElement;
-  r.style.colorScheme = v;
-  r.dataset.mode = v;
-  try { localStorage.setItem("bobbin.theme", v); } catch {}
+  document.documentElement.dataset.theme = v;
+  paint(v === "daylight" ? (isDay() ? "light" : "dark") : v);
+  try { if (localStorage.getItem("bobbin.theme") !== v) localStorage.setItem("bobbin.theme", v); } catch {}
+  clearInterval(dayTimer);
+  if (v === "daylight") dayTimer = setInterval(() => paint(isDay() ? "light" : "dark"), 30000);
 }
 export function savedTheme() {
   try { return localStorage.getItem("bobbin.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch { return "dark"; }
 }
+export const THEMES = ["dark", "light", "daylight"];
+// The card and breath windows follow a theme change made in the main window.
+addEventListener("storage", (e) => { if (e.key === "bobbin.theme" && e.newValue) setTheme(e.newValue); });
 
 // Scroll bars show while something scrolls, then fade a second after it stops.
 const sbTimers = new WeakMap();

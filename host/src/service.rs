@@ -19,6 +19,10 @@ pub trait Ui: Send + Sync {
     fn hide_card(&self);
     /// Bring the main window forward (new day, onboarding).
     fn show_main(&self);
+    /// Cover the screen with the 5-second breath. False when there's no screen for it (tests); the switch then happens at once.
+    fn show_breath(&self, _title: &str) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -51,6 +55,8 @@ pub struct Hub {
     pub awaiting: Option<(String, std::time::Instant)>,
     /// The window that was in front when Bobbin's own card showed a nudge; minimised on Switch.
     pub drift_win: isize,
+    /// A switch waiting for the breath to end: the material and the window to minimise.
+    pub pending_switch: Option<(Resource, isize)>,
 }
 
 pub struct Service {
@@ -371,23 +377,10 @@ impl Service {
             }
             "ask_answer" => {
                 let o = self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false), now);
-                let many = self.engine.lock().unwrap().task(m["task"].as_str().unwrap_or("")).map_or(false, |t| t.resources.len() > 1);
-                if o.close_tab && many {
-                    // More than one material: close the drift tab, then ask which one.
+                if o.close_tab {
+                    // "No, switch": close the drift tab, then land on the material (asking which only when needed).
                     self.to_ext(json!({ "type": "switch_back", "resource": Value::Null }));
-                    if let Some(r) = o.open.clone() {
-                        self.switch_to(m["task"].as_str().unwrap_or(""), r);
-                    }
-                    self.db.lock().unwrap().nudge(now, "ask", "AskNo", "primary", m["task"].as_str().unwrap_or(""));
-                } else if o.close_tab {
-                    // "No, switch": the extension opens the material (already waiting in the background) and closes this tab.
-                    let browser_res = matches!(o.open, Some(Resource::Video { .. } | Resource::Web { .. }));
-                    self.to_ext(json!({ "type": "switch_back", "resource": if browser_res { json!(o.open) } else { Value::Null } }));
-                    match &o.open {
-                        Some(r) if !browser_res => self.open(r),
-                        None => self.ui.show_main(),
-                        _ => {}
-                    }
+                    self.switch_to(m["task"].as_str().unwrap_or(""));
                     self.db.lock().unwrap().nudge(now, "ask", "AskNo", "primary", m["task"].as_str().unwrap_or(""));
                 }
                 if o.drop_preload {
@@ -436,7 +429,7 @@ impl Service {
         }
         win::allow_foreground();
         let asking = match &o.open {
-            Some(r) => self.switch_to(o.task.as_deref().unwrap_or(&task), r.clone()),
+            Some(_) => self.switch_to(o.task.as_deref().unwrap_or(&task)),
             None => false,
         };
         if o.rewind > 0 {
@@ -483,8 +476,29 @@ impl Service {
     }
 
     /// Open a resume point and make sure it ends up in front, even when the user was in another program.
+    /// With breathing on, a full-screen breath comes first and the switch happens when it ends.
     fn come_forward(&self, r: &Resource) {
         let h = std::mem::take(&mut self.hub.lock().unwrap().drift_win);
+        win::allow_foreground();
+        if self.breathe() {
+            self.hub.lock().unwrap().pending_switch = Some((r.clone(), h));
+            if self.ui.show_breath(r.title()) {
+                return;
+            }
+            self.hub.lock().unwrap().pending_switch = None;
+        }
+        self.do_switch(r, h);
+    }
+
+    /// The breath ended (or was skipped): switch now, while it still covers the screen.
+    pub fn finish_switch(&self) {
+        let p = self.hub.lock().unwrap().pending_switch.take();
+        if let Some((r, h)) = p {
+            self.do_switch(&r, h);
+        }
+    }
+
+    fn do_switch(&self, r: &Resource, h: isize) {
         win::allow_foreground();
         self.open(r);
         let in_browser = match r {
@@ -506,21 +520,36 @@ impl Service {
         });
     }
 
-    /// Switch to a task's material. With more than one, ask which first; returns true when asking.
-    fn switch_to(&self, task: &str, r: Resource) -> bool {
-        let found = self.engine.lock().unwrap().task(task).map(|t| (t.title.clone(), t.resources.clone()));
-        match found {
-            Some((title, rs)) if rs.len() > 1 => {
-                self.leave_drift();
-                let items: Vec<Value> = rs.iter().map(material_json).collect();
-                self.ui.show_card(json!({ "type": "materials", "task": task, "title": title, "items": items, "breathe": self.breathe() }));
-                true
-            }
-            _ => {
-                self.come_forward(&r);
-                false
-            }
+    /// Switch to a task's material. If the person was in one when they drifted, go straight back to it.
+    /// Otherwise, with more than one, ask which first; returns true when asking.
+    fn switch_to(&self, task: &str) -> bool {
+        let found = {
+            let e = self.engine.lock().unwrap();
+            e.task(task).map(|t| (t.title.clone(), t.resources.clone(), e.was_using(task)))
+        };
+        let Some((title, rs, using)) = found else { return false };
+        if rs.is_empty() {
+            self.ui.show_main();
+            return false;
         }
+        if let Some(i) = using {
+            let r = self.engine.lock().unwrap().pick_resource(task, i);
+            if i != 0 {
+                self.to_ext(json!({ "type": "drop_preload" }));
+            }
+            if let Some(r) = r {
+                self.come_forward(&r);
+            }
+            return false;
+        }
+        if rs.len() > 1 {
+            self.leave_drift();
+            let items: Vec<Value> = rs.iter().map(material_json).collect();
+            self.ui.show_card(json!({ "type": "materials", "task": task, "title": title, "items": items }));
+            return true;
+        }
+        self.come_forward(&rs[0]);
+        false
     }
 
     /// The user picked material `i` of a task from the "which one" card.
@@ -780,22 +809,51 @@ impl Service {
     }
 
     /// The search bar: apps, recent pages, a pasted link and the clipboard.
-    /// Apps to attach: the default PDF reader first, then everything in the Start menu.
+    /// Apps to attach: the default PDF reader, then the apps you use most, then well-known work apps, then the rest.
     pub fn app_list(&self, q: &str) -> Value {
         let low = q.trim().to_lowercase();
+        let hit = |n: &str| low.is_empty() || n.to_lowercase().contains(&low);
         let mut out = vec![];
+        let row = |group: &str, kind: &str, name: &str, detail: &str, exe: &str| json!({ "group": group, "kind": kind, "name": name, "detail": detail, "resource": Resource::App { exe: exe.into(), title: name.into(), arg: String::new() } });
         if let Some((name, exe)) = win::default_pdf_reader() {
-            if low.is_empty() || name.to_lowercase().contains(&low) || "pdf reader".contains(&low) {
-                out.push(json!({ "kind": "PDF", "name": name, "detail": "Your default PDF reader", "resource": Resource::App { exe, title: name.clone(), arg: String::new() } }));
+            if hit(&name) || "pdf reader".contains(&low) {
+                out.push(row("For PDFs", "PDF", &name, "Your default PDF reader", &exe));
             }
         }
-        let mut apps = self.apps.lock().unwrap().clone();
+        let mut apps: Vec<(String, String)> = self.apps.lock().unwrap().iter().filter(|(n, _)| !junk_app(n)).cloned().collect();
         apps.sort_by_key(|(n, _)| n.to_lowercase());
         apps.dedup_by_key(|(n, _)| n.to_lowercase());
-        for (name, path) in apps {
-            if low.is_empty() || name.to_lowercase().contains(&low) {
-                out.push(json!({ "kind": "App", "name": name, "detail": "", "resource": Resource::App { exe: path, title: name.clone(), arg: String::new() } }));
-                if out.len() >= 80 { break; }
+        let mut used = vec![false; apps.len()];
+        // Most used: what you actually keep in front, from the last month.
+        let top = self.db.lock().unwrap().top_exes(now_min() - 30 * 1440, 40);
+        let mut n_top = 0;
+        for exe in top {
+            let stem = exe.trim_end_matches(".exe").to_string();
+            if win::is_browser(&exe) || ["bobbin", "explorer", "searchhost", "shellexperiencehost", "applicationframehost", "lockapp", "taskmgr", "whatsapp", "telegram", "steam", "spotify", "messenger", "discord", "epicgameslauncher", "riotclientservices", "leagueclient", "minecraft", "netflix", "instagram", "tiktok", "facebook"].contains(&stem.as_str()) {
+                continue;
+            }
+            let want = alias(&stem);
+            if let Some(i) = apps.iter().position(|(n, _)| { let l = n.to_lowercase(); l == want || l.starts_with(&want) || (want.len() >= 4 && l.contains(&want)) }) {
+                if !used[i] && hit(&apps[i].0) {
+                    used[i] = true;
+                    out.push(row("You use most", "App", &apps[i].0, "", &apps[i].1));
+                    n_top += 1;
+                }
+            }
+            if n_top >= 6 { break; }
+        }
+        // Well-known study and work apps you have.
+        for want in POPULAR {
+            if let Some(i) = apps.iter().position(|(n, _)| n.to_lowercase().starts_with(want)) {
+                if !used[i] && hit(&apps[i].0) {
+                    used[i] = true;
+                    out.push(row("Popular", "App", &apps[i].0, "", &apps[i].1));
+                }
+            }
+        }
+        for (i, (name, path)) in apps.iter().enumerate() {
+            if !used[i] && hit(name) {
+                out.push(row("All apps", "App", name, "", path));
             }
         }
         json!(out)
@@ -891,4 +949,54 @@ pub fn material_json(r: &Resource) -> Value {
 
 fn host_of(url: &str) -> String {
     url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or("").trim_start_matches("www.").to_string()
+}
+
+/// Well-known work and study apps, in the order they're offered.
+const POPULAR: &[&str] = &[
+    "visual studio code", "word", "excel", "powerpoint", "onenote", "notion", "obsidian", "adobe acrobat", "sumatrapdf", "zotero", "anki",
+    "pycharm", "intellij idea", "visual studio 20", "android studio", "jupyter", "anaconda navigator", "rstudio", "matlab", "wolfram mathematica",
+    "geogebra", "desmos", "codeblocks", "dev-c++", "sublime text", "notepad++", "cursor", "figma", "photoshop", "adobe photoshop", "illustrator",
+    "adobe illustrator", "premiere pro", "adobe premiere", "davinci resolve", "blender", "canva", "affinity", "zoom", "microsoft teams", "slack", "discord",
+    "github desktop", "windows terminal", "powershell", "spotify",
+];
+
+/// Start-menu entries that are never study material.
+fn junk_app(name: &str) -> bool {
+    let l = name.to_lowercase();
+    const BAD: &[&str] = &["uninstall", "readme", "read me", "help", "documentation", "manual", "release notes", "website", "on the web", "administrative tools",
+        "character map", "odbc", "recovery drive", "disk cleanup", "defragment", "system information", "registry", "resource monitor", "services", "task scheduler",
+        "event viewer", "component services", "computer management", "control panel", "windows tools", "bobbin", "license", "changelog", "spell checker", "support",
+        "steps recorder", "iscsi", "memory diagnostic", "print management", "performance monitor", "security configuration", "remote desktop", "quick assist", "magnifier",
+        "narrator", "on-screen keyboard", "windows media player legacy", "math input panel", "xps viewer", "wordpad", "check for updates", "settings"];
+    BAD.iter().any(|b| l.contains(b))
+}
+
+/// What a program's exe is called in the Start menu.
+fn alias(stem: &str) -> String {
+    match stem {
+        "code" => "visual studio code",
+        "winword" => "word",
+        "powerpnt" => "powerpoint",
+        "onenote" => "onenote",
+        "acrord32" | "acrobat" => "adobe acrobat",
+        "sumatrapdf" => "sumatrapdf",
+        "pycharm64" => "pycharm",
+        "idea64" => "intellij idea",
+        "devenv" => "visual studio 20",
+        "studio64" => "android studio",
+        "photoshop" => "adobe photoshop",
+        "illustrator" => "adobe illustrator",
+        "afterfx" => "adobe after effects",
+        "adobe premiere pro" => "adobe premiere pro",
+        "resolve" => "davinci resolve",
+        "mathematica" => "wolfram mathematica",
+        "windowsterminal" => "terminal",
+        "ms-teams" => "microsoft teams",
+        "notepad++" => "notepad++",
+        "sublime_text" => "sublime text",
+        "codeblocks" => "codeblocks",
+        "devcpp" => "dev-c++",
+        other => other,
+    }
+    .to_string()
 }

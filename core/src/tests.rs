@@ -356,3 +356,13 @@ fn apps_stay_with_a_task_and_quick_stops_keep_the_clock() {
     let _ = doc;
     assert_eq!(e.drift_secs(), 60);
 }
+
+#[test]
+fn switch_lands_on_the_material_in_use() {
+    let mut e = engine();
+    e.attach("chem", Resource::Web { url: "https://colab.research.google.com/drive/abc".into(), title: "Colab".into(), anchor: String::new() });
+    assert_eq!(e.was_using("chem"), None);
+    let colab = Activity { source: "browser".into(), url: "https://colab.research.google.com/drive/abc#scrollTo=x".into(), title: "Colab".into(), ..Default::default() };
+    e.tick(DAY + 1, 600, &colab, &[], &WordOverlap);
+    assert_eq!(e.was_using("chem"), Some(1));
+}

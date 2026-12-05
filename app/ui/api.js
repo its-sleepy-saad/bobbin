@@ -71,7 +71,7 @@ async function mock(cmd, a) {
       } });
       return null;
     }
-    case "app_list": return [{ kind: "PDF", name: "SumatraPDF", detail: "Your default PDF reader", resource: { type: "app", exe: "C:/SumatraPDF.exe", title: "SumatraPDF", arg: "" } }, ...["Visual Studio Code", "Notion", "Obsidian", "Word", "GeoGebra"].filter((n) => n.toLowerCase().includes((a.q || "").toLowerCase())).map((n) => ({ kind: "App", name: n, detail: "", resource: { type: "app", exe: "C:/" + n + ".lnk", title: n, arg: "" } }))];
+    case "app_list": { const mk = (g, k, n, d = "") => ({ group: g, kind: k, name: n, detail: d, resource: { type: "app", exe: "C:/" + n + ".lnk", title: n, arg: "" } }); return [mk("For PDFs", "PDF", "SumatraPDF", "Your default PDF reader"), mk("You use most", "App", "Visual Studio Code"), mk("You use most", "App", "Obsidian"), mk("Popular", "App", "Word"), mk("Popular", "App", "Notion"), mk("Popular", "App", "GeoGebra Classic"), mk("All apps", "App", "Adobe Photoshop 2020"), mk("All apps", "App", "Avro Keyboard"), mk("All apps", "App", "Brave")].filter((r) => r.name.toLowerCase().includes((a.q || "").toLowerCase())); }
     case "browse_app": return null;
     case "remove_material": { const t = M.tasks.find((x) => x.id === a.task); if (t) t.resources.splice(a.i, 1); break; }
     case "sort": M.unsorted = M.unsorted.filter((x) => x[0] !== a.item); break;

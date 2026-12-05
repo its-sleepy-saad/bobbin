@@ -148,6 +148,12 @@ pub struct Engine {
     /// When the open nudge was shown. Unanswered nudges expire, so one lost nudge can't block the rest.
     #[serde(default)]
     open_at: Option<Minute>,
+    /// A nudge that timed out while its card was still up; Switch on it still works.
+    #[serde(default)]
+    expired: Option<Nudge>,
+    /// Per task, the material that was last in use (an index into its resources), so Switch lands there without asking.
+    #[serde(default)]
+    pub last_used: HashMap<String, usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +202,8 @@ impl Engine {
             segments: vec![],
             sparks: vec![],
             open_nudge: None,
+            expired: None,
+            last_used: HashMap::new(),
             last: None,
             quiet: QuietMode::Off,
             drift: Drift::default(),
@@ -395,6 +403,7 @@ impl Engine {
         }
         let r = t.resources.remove(i);
         t.resources.insert(0, r.clone());
+        self.last_used.insert(id.to_string(), 0);
         Some(r)
     }
 
@@ -404,6 +413,7 @@ impl Engine {
     }
 
     pub fn remove_resource(&mut self, id: &str, i: usize) {
+        self.last_used.remove(id);
         let Some(t) = self.task_mut(id) else { return };
         if i >= t.resources.len() {
             return;
@@ -414,6 +424,35 @@ impl Engine {
         if let Some(list) = self.profile.task_apps.get_mut(&k) {
             list.retain(|x| x != &r);
         }
+    }
+
+    /// Note which of the current task's materials is on screen.
+    fn track_material(&mut self, a: &Activity) {
+        let Some(id) = self.current.clone() else { return };
+        let Some(t) = self.task(&id) else { return };
+        let stem = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or(p).rsplit_once('.').map_or(p, |x| x.0).to_lowercase();
+        let page = |u: &str| u.split('#').next().unwrap_or(u).trim_end_matches('/').to_lowercase();
+        let hit = t.resources.iter().position(|r| match r {
+            Resource::Video { url, .. } => match (a.video.as_ref(), youtube_id(url)) {
+                (Some(v), Some(yid)) => v.id == yid,
+                _ => !a.url.is_empty() && page(&a.url) == page(url),
+            },
+            Resource::Web { url, .. } => !a.url.is_empty() && page(&a.url).starts_with(&page(url)),
+            Resource::Pdf { path, title, .. } => (!a.url.is_empty() && page(&a.url).starts_with(&page(path))) || (!a.title.is_empty() && a.title.contains(title.as_str())),
+            Resource::App { exe, title, .. } => {
+                let e = stem(&a.exe);
+                !e.is_empty() && (e == stem(exe) || title.to_lowercase().contains(&e) || e.contains(&title.to_lowercase()))
+            }
+        });
+        if let Some(i) = hit {
+            self.last_used.insert(id, i);
+        }
+    }
+
+    /// The material the person was in when they drifted, if they were in one.
+    pub fn was_using(&self, task: &str) -> Option<usize> {
+        let i = *self.last_used.get(task)?;
+        (i < self.task(task)?.resources.len()).then_some(i)
     }
 
     /// Keep each task's resume point up to date while it is being watched.
@@ -457,7 +496,7 @@ impl Engine {
         if let (Some(n), Some(at)) = (&self.open_nudge, self.open_at) {
             if now - at >= 2 {
                 self.cooldown.insert(n.item.clone(), now + 1);
-                self.open_nudge = None;
+                self.expired = self.open_nudge.take();
                 self.drift.pending = 0;
                 out.push(Action::DropPreload);
             }
@@ -487,6 +526,7 @@ impl Engine {
             self.feed.pop_front();
         }
         self.track_position(a);
+        self.track_material(a);
 
         let allowed = self.allowed.clone();
         let denied = self.denied.clone();
@@ -814,8 +854,14 @@ impl Engine {
     // ---------- Responses ----------
 
     pub fn respond(&mut self, nudge_id: &str, choice: Choice, text: Option<String>, now: Minute) -> Outcome {
-        let Some(n) = self.open_nudge.clone().filter(|n| n.id == nudge_id) else { return Outcome::default() };
+        // A nudge that timed out while its card stayed on screen still counts when it's answered.
+        let n = match (self.open_nudge.clone().filter(|n| n.id == nudge_id), self.expired.clone().filter(|n| n.id == nudge_id)) {
+            (Some(n), _) => n,
+            (None, Some(n)) => n,
+            _ => return Outcome::default(),
+        };
         self.open_nudge = None;
+        self.expired = None;
         let mut o = Outcome::default();
         let arm = match n.kind {
             NudgeKind::GoDeeper => Some("go_deeper"),

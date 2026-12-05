@@ -49,6 +49,17 @@ impl Db {
     }
 
     /// Pages seen recently, newest first, for the search bar's "Recent" rows.
+    /// Programs by time in front (one row per tick), most first.
+    pub fn top_exes(&self, since: i64, limit: usize) -> Vec<String> {
+        let mut out = vec![];
+        if let Ok(mut st) = self.conn.prepare("SELECT lower(exe), COUNT(*) c FROM event WHERE ts>=?1 AND exe<>'' GROUP BY lower(exe) ORDER BY c DESC LIMIT ?2") {
+            if let Ok(rows) = st.query_map(params![since, limit as i64], |r| r.get::<_, String>(0)) {
+                out.extend(rows.flatten());
+            }
+        }
+        out
+    }
+
     pub fn recent_pages(&self, since: i64, limit: usize) -> Vec<(String, String)> {
         let mut out = vec![];
         if let Ok(mut st) = self.conn.prepare(

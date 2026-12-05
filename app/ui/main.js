@@ -1,6 +1,6 @@
 import "./style.css";
 import { call, on, win } from "./api.js";
-import { ICON, VICTORY, burst, dur, esc, h12, pb, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
+import { ICON, THEMES, VICTORY, burst, dur, esc, h12, pb, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
 
 const $ = (id) => document.getElementById(id);
 let S = null;            // last state from the engine
@@ -190,7 +190,7 @@ function onboarding(dir = 0) {
   else if (k === "drift") body = `<h2 class="disp">How long before Bobbin steps in when you drift?</h2>${focusChips("odrift", ob.drift, DRIFT)}`;
   else if (k === "breathe") body = `<h2 class="disp">Take a breath before you switch?</h2>${breathHtml("obr")}`;
   else if (k === "sleep") body = `<h2 class="disp">When do you usually sleep?</h2>${dialHtml()}`;
-  else if (k === "look") body = `<h2 class="disp">Look and sound</h2><div class="optrow"><div class="seg" id="otheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="osound"><i></i><button>Sound on</button><button>Sound off</button></div></div>`;
+  else if (k === "look") body = `<h2 class="disp">Look and sound</h2><div class="optrow"><div class="seg" id="otheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="daylight">Daylight</button></div><div class="seg" id="osound"><i></i><button>Sound on</button><button>Sound off</button></div></div>`;
   else if (k === "browser") body = `<h2 class="disp">Connect your browser</h2><div class="optrow"><span style="color:var(--sec);font-size:17px">Open the Bobbin extension and type this code.</span>${codeBtn("ocode")}${statusHtml()}</div>`;
   else body = `<h2 class="disp">Two quiet days first</h2><p style="font-size:18px;color:var(--sec);margin:0">No nudges while Bobbin learns your rhythm.</p>`;
   app.innerHTML = titlebar() + `<main class="ob"><div><div class="brand disp" data-tauri-drag-region>Bobbin</div><div class="steps"><i style="width:${((i + 1) / st.length) * 100}%"></i></div></div>
@@ -200,7 +200,7 @@ function onboarding(dir = 0) {
   wireTitlebar();
   if (k === "sleep") wireDial(ob.times);
   if (k === "look") {
-    seg($("otheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
+    seg($("otheme"), Math.max(0, THEMES.indexOf(savedTheme())), (_, b) => setTheme(b.dataset.v));
     seg($("osound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   }
   if (k === "browser") wireCode("ocode");
@@ -268,7 +268,7 @@ function openSettings() {
   const times = { sleep: p.sleep, wake: p.wake };
   const md = p.max_drift || 90;
   panel.innerHTML = `<div class="ph"><h3 class="disp">Settings</h3><button class="ib" id="pclose" aria-label="Close">${ICON.x}</button></div>
-    <div class="sect"><small>Look</small><div class="row"><div class="seg" id="stheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="ssound"><i></i><button>Sound on</button><button>Sound off</button></div></div></div>
+    <div class="sect"><small>Look</small><div class="row"><div class="seg" id="stheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="daylight">Daylight</button></div><div class="seg" id="ssound"><i></i><button>Sound on</button><button>Sound off</button></div></div></div>
     <div class="sect"><small>Browser</small><div class="row" style="gap:14px">${codeBtn("scode")}${statusHtml()}</div></div>
     <div class="sect"><small>When you switch back</small>${breathHtml("sbr")}</div>
     <div class="sect"><small>Focus span</small>${focusChips("sfocus", focus)}<div class="learn">Learned so far: about ${Math.round(p.attention)} min.</div></div>
@@ -283,7 +283,7 @@ function openSettings() {
     try { const r = await call("check_update"); if (!r.version) showToast("You have the newest Bobbin"); } catch { showToast("Couldn't check for updates"); }
     b.querySelector(".lb").textContent = "Check for updates";
   };
-  seg($("stheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
+  seg($("stheme"), Math.max(0, THEMES.indexOf(savedTheme())), (_, b) => setTheme(b.dataset.v));
   seg($("ssound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   wireCode("scode");
   seg($("sbr"), S.settings.skip_breath ? 1 : 0, (j) => { call("configure", { values: { breathe: j === 0 } }).then(refresh); if (j === 0) breathDemo(); });
@@ -397,7 +397,8 @@ function dashboard() {
       <div id="tasklist"></div><button class="addt" id="addt">+ Add task</button><div class="scrim" id="scrim"></div>
       <div class="sheet"><div class="grab"></div><h3 class="disp">Add to today</h3>${chipsHtml()}</div></section>
     <section class="card" id="matcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Add material</h2><div class="tpick"><button class="btn sm" id="qtask" aria-haspopup="menu" aria-label="Task"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><div class="tmenu" id="tmenu" role="menu"></div></div></div>
-      <div class="row mrow"><div class="added" id="added"></div><div class="seg" id="mmode"><i></i><button>Search</button><button>Apps</button></div></div>
+      <div class="mrow"><div class="seg" id="mmode"><i></i><button>Search</button><button>Apps</button></div><button class="addedT" id="addedT" aria-expanded="false" hidden><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="added" id="added"></div>
       <input class="srch" id="q" placeholder="Search or paste a link" aria-label="Search">
       <div class="res" id="res"><div id="rows"></div><div class="fade"></div></div>
       <div class="more"><button id="moreBtn" aria-label="Show more results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div></section>
@@ -411,14 +412,14 @@ function dashboard() {
   $("scrim").onclick = () => { card.classList.remove("open"); snd("close"); };
   wireChips(card.querySelector(".sheet"), () => { card.classList.remove("open"); refresh(); });
   let timer = 0, open = false;
-  const res = $("res"), CLOSED = 56 * 2 + 38;
+  const res = $("res"), CLOSED = 56 * 2 + 38, OPEN_MAX = 56 * 7;
   res.style.height = CLOSED + "px";
   $("q").addEventListener("focus", () => snd("focus"));
   $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
-  $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? $("rows").scrollHeight : CLOSED) + "px"; snd(open ? "open" : "close"); };
+  $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? Math.min($("rows").scrollHeight, OPEN_MAX) : CLOSED) + "px"; snd(open ? "open" : "close"); };
   $("qtask").onclick = (e) => { e.stopPropagation(); const m = $("tmenu"); const open = !m.classList.contains("show"); if (open) renderTaskMenu(); m.classList.toggle("show", open); snd(open ? "open" : "close"); };
   document.addEventListener("click", (e) => { const m = $("tmenu"); if (m && !e.target.closest(".tpick")) m.classList.remove("show"); });
-  seg($("mmode"), mmode === "apps" ? 1 : 0, (i) => { mmode = i ? "apps" : "search"; $("q").placeholder = i ? "Find an app" : "Search or paste a link"; $("q").value = ""; search(); });
+  seg($("mmode"), mmode === "apps" ? 1 : 0, (i) => { mmode = i ? "apps" : "search"; open = false; res.classList.remove("open"); res.style.height = CLOSED + "px"; res.scrollTop = 0; $("q").placeholder = i ? "Find an app" : "Search or paste a link"; $("q").value = ""; search(); });
   if (window.BOBBIN_DEMO && !$("q").value) $("q").value = "Biology one shot CQ";
   search();
   update();
@@ -444,7 +445,7 @@ async function search() {
   if (apps) {
     const have = new Set(((S.tasks.find((t) => t.id === qtask) || {}).resources || []).filter((r) => r.type === "app").map((r) => r.exe));
     rows.innerHTML = `<div class="qr"><span class="k">Other</span><span class="n">Any other app<small>Pick it from your PC</small></span>${pb("Browse", { tone: "plan", icon: "search", cls: "sm", id: "browse" })}</div>` +
-      list.map((r, i) => `<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</span>${pb(have.has(r.resource.exe) ? "Added" : "Add", { tone: "plan", icon: "plus", cls: "sm" + (have.has(r.resource.exe) ? " done" : ""), attrs: `data-i="${i}"` })}</div>`).join("");
+      list.map((r, i) => `${i === 0 || list[i - 1].group !== r.group ? `<div class="qh">${esc(r.group)}</div>` : ""}<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</span>${pb(have.has(r.resource.exe) ? "Added" : "Add", { tone: "plan", icon: "plus", cls: "sm" + (have.has(r.resource.exe) ? " done" : ""), attrs: `data-i="${i}"` })}</div>`).join("");
     $("browse").onclick = async (e) => {
       if (!qtask) { showToast("Add a task first"); return; }
       const b = e.currentTarget; snd("open");
@@ -545,14 +546,17 @@ function matSub(r) {
   return "Stays with this task";
 }
 function renderAdded() {
-  const box = $("added");
+  const box = $("added"), tg = $("addedT");
   if (!box || !S) return;
   const t = S.tasks.find((x) => x.id === qtask), rs = t?.resources || [];
-  if (!rs.length) { box.innerHTML = ""; box.className = "added"; return; }
+  tg.hidden = !rs.length;
+  if (!rs.length) addedOpen = false;
+  tg.querySelector("span").textContent = rs.length + " added";
+  tg.setAttribute("aria-expanded", addedOpen);
+  tg.classList.toggle("open", addedOpen);
   box.className = "added" + (addedOpen ? " open" : "");
-  box.innerHTML = `<button id="addedT" aria-expanded="${addedOpen}">${rs.length} added<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-    <div class="list"><div>${rs.map((r, i) => `<div class="mat"><span class="k ${KIND[r.type]}">${KIND[r.type]}</span><span class="n"><span>${esc(r.title)}</span><small>${esc(matSub(r))}</small></span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
-  $("addedT").onclick = () => { addedOpen = !addedOpen; box.classList.toggle("open", addedOpen); snd(addedOpen ? "open" : "close"); };
+  box.innerHTML = `<div class="list"><div>${rs.map((r, i) => `<div class="mat"><span class="k ${KIND[r.type]}">${KIND[r.type]}</span><span class="n"><span>${esc(r.title)}</span><small>${esc(matSub(r))}</small></span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
+  tg.onclick = () => { addedOpen = !addedOpen; box.classList.toggle("open", addedOpen); tg.classList.toggle("open", addedOpen); tg.setAttribute("aria-expanded", addedOpen); snd(addedOpen ? "open" : "close"); };
   box.querySelectorAll(".x").forEach((b) => b.onclick = async () => { snd("soft"); const ns = await call("remove_material", { task: qtask, i: +b.dataset.i }); if (ns?.tasks) S = ns; renderAdded(); search(); });
 }
 let shownOnce = false;
