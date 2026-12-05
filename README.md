@@ -45,4 +45,4 @@ The embedding model and the local LLM (downloaded after install) come in the nex
 Bobbin checks GitHub Releases a minute after it starts and every 6 hours, and offers new versions in the app.
 Updates are signed: the build needs the repo secret `TAURI_SIGNING_PRIVATE_KEY`. With it, every push to `main` that
 changes the version in `app/src-tauri/tauri.conf.json` publishes a release `vX.Y.Z` with `Bobbin-Setup.exe` and `latest.json`.
-Release files must be public for friends' copies to download them.
+Release files are public, so friends' copies can download them.
