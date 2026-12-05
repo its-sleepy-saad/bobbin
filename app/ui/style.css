@@ -378,3 +378,4 @@ html,body{overflow:hidden}
 .claim.upd{left:24px;transform:translateY(160%);width:auto;max-width:520px}
 .claim.upd.show{transform:none}
 .claim.upd b{font-size:22px}
+.sl{fill:var(--mute);font:500 12px Barlow,sans-serif}

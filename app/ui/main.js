@@ -485,7 +485,7 @@ function gain(n) { const g = $("gain"); if (!g) return; g.textContent = "+" + n;
 
 // Day line: epoch minutes mapped onto a window of the local day.
 const segEls = [];
-let win_ = [0, 1];
+let win_ = [0, 1], snakeWin_ = [0, 1];
 // What you actually did, as a thin line folded into four rows so slow progress is visible.
 // It redraws every second from the real clock, so the tip keeps creeping forward between updates.
 function drawSnake() {
@@ -496,7 +496,7 @@ function drawSnake() {
   const H = top * 2 + gap * (ROWS - 1);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.style.height = H + "px";
-  const x0 = r + sw, x1 = W - r - sw, [a, z] = win_, nowF = Date.now() / 60000;
+  const x0 = r + sw + 40, x1 = W - r - sw - 40, [a, z] = snakeWin_, nowF = Date.now() / 60000;
   const pos = (t) => { const f = Math.max(0, Math.min(1, (t - a) / (z - a))) * ROWS, k = Math.min(ROWS - 1, Math.floor(f)), g = f - k; return [k % 2 ? x1 - g * (x1 - x0) : x0 + g * (x1 - x0), top + k * gap, k]; };
   const rowT = (k) => a + ((z - a) * k) / ROWS;
   // The track: rows joined by half-circle turns.
@@ -520,7 +520,9 @@ function drawSnake() {
   const segs = S.segments.map((sg, i) => { const live = i === S.segments.length - 1 && sg.t1 >= S.now; return piece(sg.t0, live ? Math.max(sg.t0 + 0.25, nowF) : sg.t1, sg.state); }).join("");
   const backs = (S.stats.came_back || []).map((t) => { const [x, y] = pos(t); return `<circle class="cb" cx="${x}" cy="${y}" r="4.5"/>`; }).join("");
   const [tx, ty] = pos(nowF);
-  svg.innerHTML = `<path class="sk track" d="${track}"/>${segs}${backs}<circle class="tip-ring" cx="${tx}" cy="${ty}" r="7"/><circle class="tip" cx="${tx}" cy="${ty}" r="6"/>`;
+  // A time at the start of each row: left for rows that run right, right for rows that run left.
+  const labels = Array.from({ length: ROWS }, (_, k) => { const y = top + k * gap + 4, odd = k % 2; return `<text class="sl" x="${odd ? x1 + r + 12 : x0 - r - 12}" y="${y}" text-anchor="${odd ? "start" : "end"}">${h12(rowT(k) + S.offset).replace(":00", "")}</text>`; }).join("");
+  svg.innerHTML = labels + `<path class="sk track" d="${track}"/>${segs}${backs}<circle class="tip-ring" cx="${tx}" cy="${ty}" r="7"/><circle class="tip" cx="${tx}" cy="${ty}" r="6"/>`;
 }
 setInterval(() => { if (shown === "day" && !document.hidden) { drawSnake(); const ar = $("arrow"); if (ar) { const [a, z] = win_; ar.style.left = Math.max(0, Math.min(100, ((Date.now() / 60000 - a) / (z - a)) * 100)) + "%"; } } }, 1000);
 function drawDay() {
@@ -528,13 +530,15 @@ function drawDay() {
   const now = S.now, local = (m) => m + S.offset;
   const base = Math.floor(local(now - 240) / 1440) * 1440 - S.offset;
   const wake = base + S.profile.wake, sleep = base + (S.profile.sleep < 12 * 60 ? S.profile.sleep + 1440 : S.profile.sleep);
-  let [a, z] = view === "day" ? [wake, Math.max(sleep, wake + 600)] : [now - 90, now + 270];
-  if (view === "now" && S.plan_start && S.plan_start > a && S.plan_start < now) a = Math.max(a, S.plan_start - 30);
-  if (view === "now") z = a + 360;
+  // "Now" moves in whole-hour steps, so the arrow travels across the row instead of staying pinned.
+  const hourStart = Math.floor((now + S.offset) / 60) * 60 - S.offset;
+  let [a, z] = view === "day" ? [wake, Math.max(sleep, wake + 600)] : [hourStart - 60, hourStart + 300];
   const P = (t) => ((t - a) / (z - a)) * 100;
   const cur = S.current;
   $("plan").innerHTML = S.tasks.filter((t) => t.start).map((t) => { const len = t.kind === "anchor" || t.kind === "rest" ? Math.min(t.mins, 45) : t.mins; return `<div class="blk ${isWork(t) ? "p" : "f"}${t.done ? " done" : ""}${t.id === cur && !t.done ? " cur" : ""}" style="left:${P(t.start)}%;width:${Math.max(0.5, P(t.start + len) - P(t.start))}%" title="${esc(t.title)}">${esc(t.title)}</div>`; }).join("");
   win_ = [a, z];
+  // The snake always shows the whole day, wake to bedtime, so the dot really travels across it.
+  snakeWin_ = [Math.min(wake, S.plan_start || wake), Math.max(sleep, now + 60, wake + 600)];
   $("arrow").style.left = Math.max(0, Math.min(100, P(Date.now() / 60000))) + "%";
   drawSnake();
   const step = z - a <= 480 ? 60 : z - a <= 900 ? 120 : 180;
