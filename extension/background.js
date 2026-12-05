@@ -237,6 +237,18 @@ async function handle(m) {
       askTab = null;
       break;
     }
+    case "close_drift": {
+      // Switch closes the tab you drifted in, unless it now holds the material itself.
+      const id = nudgeTab ?? askTab;
+      nudgeTab = null; askTab = null;
+      if (id == null || [...preloaded.values()].includes(id)) break;
+      try {
+        const t = await chrome.tabs.get(id);
+        const want = m.resource ? sameKey(m.resource.url || m.resource.path || "") : "";
+        if (!want || sameKey(t.url || "") !== want) await chrome.tabs.remove(id);
+      } catch {}
+      break;
+    }
     case "drop_preload":
       for (const id of preloaded.values()) { try { await chrome.tabs.remove(id); } catch {} }
       preloaded.clear();

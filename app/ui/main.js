@@ -243,8 +243,8 @@ function focusChips(id, sel, list = FOCUS) {
 }
 
 // A 5-second breath between choosing a material and switching to it.
-function breathHtml(id) {
-  return `<div class="optrow"><div class="seg" id="${id}"><i></i><button>Breathe for 5 sec</button><button>Switch right away</button></div><div class="bdemo" aria-hidden="true"><i></i></div></div>`;
+function breathHtml(id, demo = true) {
+  return `<div class="optrow"><div class="seg" id="${id}"><i></i><button>Breathe for 5 sec</button><button>Switch right away</button></div>${demo ? '<div class="bdemo" aria-hidden="true"><i></i></div>' : ""}</div>`;
 }
 function breathDemo() {
   const d = document.querySelector(".bdemo i");
@@ -270,7 +270,8 @@ function openSettings() {
   panel.innerHTML = `<div class="ph"><h3 class="disp">Settings</h3><button class="ib" id="pclose" aria-label="Close">${ICON.x}</button></div>
     <div class="sect"><small>Look</small><div class="row"><div class="seg" id="stheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="daylight">Daylight</button></div><div class="seg" id="ssound"><i></i><button>Sound on</button><button>Sound off</button></div></div></div>
     <div class="sect"><small>Browser</small><div class="row" style="gap:14px">${codeBtn("scode")}${statusHtml()}</div></div>
-    <div class="sect"><small>When you switch back</small>${breathHtml("sbr")}</div>
+    <div class="sect"><small>When you switch back</small>${breathHtml("sbr", false)}</div>
+    <div class="sect"><small>The tab or app you drifted into</small><div class="optrow"><div class="seg" id="sclose"><i></i><button>Close it</button><button>Minimise it</button></div></div><div class="learn">Apps still ask to save first.</div></div>
     <div class="sect"><small>Focus span</small>${focusChips("sfocus", focus)}<div class="learn">Learned so far: about ${Math.round(p.attention)} min.</div></div>
     <div class="sect"><small>Step in after drifting for</small>${focusChips("sdrift", drift, DRIFT)}<div class="learn">Learned so far: ${md < 60 ? md + " sec" : Math.floor(md / 60) + " min" + (md % 60 ? " " + (md % 60) + " sec" : "")}.</div></div>
     <div class="sect"><small>Sleep</small>${dialHtml()}</div>
@@ -286,6 +287,7 @@ function openSettings() {
   seg($("stheme"), Math.max(0, THEMES.indexOf(savedTheme())), (_, b) => setTheme(b.dataset.v));
   seg($("ssound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   wireCode("scode");
+  seg($("sclose"), S.settings.keep_drift ? 1 : 0, (j) => call("configure", { values: { close_drift: j === 0 } }).then(refresh));
   seg($("sbr"), S.settings.skip_breath ? 1 : 0, (j) => { call("configure", { values: { breathe: j === 0 } }).then(refresh); if (j === 0) breathDemo(); });
   wireDial(times, () => call("configure", { values: { sleep: times.sleep, wake: times.wake } }));
   setTimeout(() => {
@@ -397,7 +399,7 @@ function dashboard() {
       <div id="tasklist"></div><button class="addt" id="addt">+ Add task</button><div class="scrim" id="scrim"></div>
       <div class="sheet"><div class="grab"></div><h3 class="disp">Add to today</h3>${chipsHtml()}</div></section>
     <section class="card" id="matcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Add material</h2><div class="tpick"><button class="btn sm" id="qtask" aria-haspopup="menu" aria-label="Task"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><div class="tmenu" id="tmenu" role="menu"></div></div></div>
-      <div class="mrow"><div class="seg" id="mmode"><i></i><button>Search</button><button>Apps</button></div><button class="addedT" id="addedT" aria-expanded="false" hidden><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="mrow"><div class="seg" id="mmode"><i></i><button>Search</button><button>Apps</button><button>Link</button></div><button class="addedT" id="addedT" aria-expanded="false" hidden><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
       <div class="added" id="added"></div>
       <input class="srch" id="q" placeholder="Search or paste a link" aria-label="Search">
       <div class="res" id="res"><div id="rows"></div><div class="fade"></div></div>
@@ -419,7 +421,9 @@ function dashboard() {
   $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? Math.min($("rows").scrollHeight, OPEN_MAX) : CLOSED) + "px"; snd(open ? "open" : "close"); };
   $("qtask").onclick = (e) => { e.stopPropagation(); const m = $("tmenu"); const open = !m.classList.contains("show"); if (open) renderTaskMenu(); m.classList.toggle("show", open); snd(open ? "open" : "close"); };
   document.addEventListener("click", (e) => { const m = $("tmenu"); if (m && !e.target.closest(".tpick")) m.classList.remove("show"); });
-  seg($("mmode"), mmode === "apps" ? 1 : 0, (i) => { mmode = i ? "apps" : "search"; open = false; res.classList.remove("open"); res.style.height = CLOSED + "px"; res.scrollTop = 0; $("q").placeholder = i ? "Find an app" : "Search or paste a link"; $("q").value = ""; search(); });
+  const MODES = ["search", "apps", "link"], PH = ["Search or paste a link", "Find an app", "Paste a link"];
+  seg($("mmode"), MODES.indexOf(mmode), (i) => { mmode = MODES[i]; open = false; res.classList.remove("open"); res.style.height = CLOSED + "px"; res.scrollTop = 0; $("q").placeholder = PH[i]; $("q").value = ""; search(); if (i === 2) $("q").focus(); });
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && mmode === "link") $("rows").querySelector("[data-i]")?.click(); });
   if (window.BOBBIN_DEMO && !$("q").value) $("q").value = "Biology one shot CQ";
   search();
   update();
@@ -439,9 +443,14 @@ function setTaskLabel() {
 }
 async function search() {
   const apps = mmode === "apps";
-  const list = await call(apps ? "app_list" : "search", { q: $("q")?.value || "" });
+  let list = await call(apps ? "app_list" : "search", { q: $("q")?.value || "" });
   const rows = $("rows");
   if (!rows) return;
+  if (mmode === "link") {
+    // Just links: what you pasted, or a link already on the clipboard.
+    list = list.filter((r) => r.kind === "Link" || r.kind === "Clipboard");
+    if (!list.length) { rows.innerHTML = `<div class="qr"><span class="k">Link</span><span class="n">Paste a full link<small>Any page, video, PDF or doc that starts with https://</small></span></div>`; return; }
+  }
   if (apps) {
     const have = new Set(((S.tasks.find((t) => t.id === qtask) || {}).resources || []).filter((r) => r.type === "app").map((r) => r.exe));
     rows.innerHTML = `<div class="qr"><span class="k">Other</span><span class="n">Any other app<small>Pick it from your PC</small></span>${pb("Browse", { tone: "plan", icon: "search", cls: "sm", id: "browse" })}</div>` +

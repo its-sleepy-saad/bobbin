@@ -41,6 +41,8 @@ pub struct Settings {
     pub ended_day: String,
     /// Off: no 5-second breath between choosing a material and switching to it.
     pub skip_breath: bool,
+    /// On: Switch only minimises what distracted you. Off (default): it closes the tab or app.
+    pub keep_drift: bool,
 }
 
 #[derive(Default)]
@@ -55,6 +57,7 @@ pub struct Hub {
     pub awaiting: Option<(String, std::time::Instant)>,
     /// The window that was in front when Bobbin's own card showed a nudge; minimised on Switch.
     pub drift_win: isize,
+    pub drift_at: Option<std::time::Instant>,
     /// A switch waiting for the breath to end: the material and the window to minimise.
     pub pending_switch: Option<(Resource, isize)>,
 }
@@ -318,10 +321,10 @@ impl Service {
                 h.card_in_browser = in_browser;
                 h.awaiting = if in_browser { Some((n.id.clone(), std::time::Instant::now())) } else { None };
                 drop(h);
+                self.note_drift_window();
                 if in_browser {
                     self.to_ext(self.nudge_msg(&n));
                 } else {
-                    self.note_drift_window();
                     self.ui.show_card(self.nudge_msg(&n));
                 }
             }
@@ -379,7 +382,11 @@ impl Service {
                 let o = self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false), now);
                 if o.close_tab {
                     // "No, switch": close the drift tab, then land on the material (asking which only when needed).
-                    self.to_ext(json!({ "type": "switch_back", "resource": Value::Null }));
+                    // The ask bar closes its own tab when closing is on; nothing else of the person's gets touched.
+                    self.hub.lock().unwrap().drift_win = 0;
+                    if self.close_drift() {
+                        self.to_ext(json!({ "type": "switch_back", "resource": Value::Null }));
+                    }
                     self.switch_to(m["task"].as_str().unwrap_or(""));
                     self.db.lock().unwrap().nudge(now, "ask", "AskNo", "primary", m["task"].as_str().unwrap_or(""));
                 }
@@ -463,12 +470,29 @@ impl Service {
 
     fn note_drift_window(&self) {
         let h = win::foreground_hwnd();
-        self.hub.lock().unwrap().drift_win = h;
+        let mut hub = self.hub.lock().unwrap();
+        hub.drift_win = h;
+        hub.drift_at = Some(std::time::Instant::now());
+    }
+
+    /// The window the person drifted into, if it was noted in the last 10 minutes (an old one is never touched).
+    fn take_drift(&self) -> isize {
+        let mut hub = self.hub.lock().unwrap();
+        let h = std::mem::take(&mut hub.drift_win);
+        match hub.drift_at.take() {
+            Some(at) if at.elapsed().as_secs() < 600 => h,
+            _ => 0,
+        }
+    }
+
+    fn close_drift(&self) -> bool {
+        !self.settings.lock().unwrap().keep_drift
     }
 
     /// Minimise the window the user drifted into. Browsers stay (their tab is handled by the extension), and so does Bobbin.
     fn leave_drift(&self) {
-        let h = std::mem::take(&mut self.hub.lock().unwrap().drift_win);
+        // Keep the window noted: once a material is picked, Switch may still close it.
+        let h = self.hub.lock().unwrap().drift_win;
         let exe = win::exe_of(h);
         if h != 0 && !exe.is_empty() && !win::is_browser(&exe) && !exe.eq_ignore_ascii_case("bobbin.exe") {
             win::minimize(h);
@@ -478,7 +502,7 @@ impl Service {
     /// Open a resume point and make sure it ends up in front, even when the user was in another program.
     /// With breathing on, a full-screen breath comes first and the switch happens when it ends.
     fn come_forward(&self, r: &Resource) {
-        let h = std::mem::take(&mut self.hub.lock().unwrap().drift_win);
+        let h = self.take_drift();
         win::allow_foreground();
         if self.breathe() {
             self.hub.lock().unwrap().pending_switch = Some((r.clone(), h));
@@ -500,18 +524,23 @@ impl Service {
 
     fn do_switch(&self, r: &Resource, h: isize) {
         win::allow_foreground();
+        let close = self.close_drift();
+        let exe = win::exe_of(h);
+        // Close the distracting tab first, so it can't be mistaken for the one to land on.
+        if close && h != 0 && win::is_browser(&exe) {
+            self.to_ext(json!({ "type": "close_drift", "resource": r }));
+        }
         self.open(r);
         let in_browser = match r {
             Resource::Video { .. } | Resource::Web { .. } => true,
             Resource::Pdf { path, .. } => path.starts_with("http"),
             _ => false,
         };
-        let exe = win::exe_of(h);
         std::thread::spawn(move || {
             // Give the browser a moment to open the tab, then clear the way and bring it forward.
             std::thread::sleep(std::time::Duration::from_millis(300));
             if h != 0 && !exe.is_empty() && !win::is_browser(&exe) && !exe.eq_ignore_ascii_case("bobbin.exe") {
-                win::minimize(h);
+                if close { win::close_window(h) } else { win::minimize(h) }
             }
             if in_browser {
                 std::thread::sleep(std::time::Duration::from_millis(150));
@@ -735,6 +764,9 @@ impl Service {
         }
         if let Some(b) = v["breathe"].as_bool() {
             self.settings.lock().unwrap().skip_breath = !b;
+        }
+        if let Some(b) = v["close_drift"].as_bool() {
+            self.settings.lock().unwrap().keep_drift = !b;
         }
         if let Some(m) = v["shorts"].as_object() {
             let mut s = self.settings.lock().unwrap();

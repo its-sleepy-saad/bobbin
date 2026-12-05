@@ -1,6 +1,6 @@
 [package]
 name = "bobbin-setup"
-version = "1.4.0"
+version = "1.4.1"
 description = "Installs Bobbin."
 edition = "2021"
 

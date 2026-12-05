@@ -466,4 +466,5 @@ html,body{overflow:hidden}
 .bw>span{color:var(--sec);font-size:20px;margin-bottom:28px}
 @media (prefers-reduced-motion:reduce){.bw.go .orb i{animation:none}}
 .addedT[hidden]{display:none}
-.panel .optrow{justify-content:flex-start}
+.panel .optrow{align-items:flex-start}
+.panel .optrow{align-items:flex-start}

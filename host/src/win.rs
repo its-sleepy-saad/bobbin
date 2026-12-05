@@ -25,7 +25,7 @@ mod imp {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AllowSetForegroundWindow, BringWindowToTop, EnumWindows, GetWindow, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
-        ASFW_ANY, GW_OWNER, SW_MINIMIZE, SW_RESTORE, CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, SetWindowsHookExW,
+        PostMessageW, WM_CLOSE, ASFW_ANY, GW_OWNER, SW_MINIMIZE, SW_RESTORE, CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, SetWindowsHookExW,
         TranslateMessage, EVENT_SYSTEM_FOREGROUND, MSG, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_MOUSEWHEEL,
     };
 
@@ -61,6 +61,15 @@ mod imp {
         unsafe {
             if hwnd != 0 && IsWindow(hwnd as HWND) != 0 {
                 ShowWindow(hwnd as HWND, SW_MINIMIZE);
+            }
+        }
+    }
+
+    /// Ask a window to close, the same way its X button does: unsaved work still gets a "Save?" prompt.
+    pub fn close_window(hwnd: isize) {
+        unsafe {
+            if hwnd != 0 && IsWindow(hwnd as HWND) != 0 {
+                PostMessageW(hwnd as HWND, WM_CLOSE, 0, 0);
             }
         }
     }
@@ -194,6 +203,7 @@ mod imp {
         String::new()
     }
     pub fn minimize(_h: isize) {}
+    pub fn close_window(_h: isize) {}
     pub fn allow_foreground() {}
     pub fn focus_browser() -> bool {
         false
