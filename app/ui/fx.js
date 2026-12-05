@@ -109,7 +109,7 @@ export const ICON = {
   play: svg('<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/>'),
   search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
-  gear: svg('<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/><path d="M19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7.6 7.6 0 0 1-2.2 1.3l-.3 2H11.2l-.3-2a7.6 7.6 0 0 1-2.2-1.3l-1.9.7-1.8-3.1 1.6-1.2a7.6 7.6 0 0 1 0-2.6L5 9.3l1.8-3.1 1.9.7a7.6 7.6 0 0 1 2.2-1.3l.3-2h3.6l.3 2a7.6 7.6 0 0 1 2.2 1.3l1.9-.7L21 9.3l-1.6 1.2a7.6 7.6 0 0 1 0 3z"/>', 1.6),
+  gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(0 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(45 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(90 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(135 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(180 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(225 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(270 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="4.4" rx="1.1" transform="rotate(315 12 12)"/></g><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   copy: svg('<rect x="8" y="8" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/>'),
 };
 /** Pill button with a coloured icon circle: tone is "" (coral, actions), "plan", "fun" or "ghost". */

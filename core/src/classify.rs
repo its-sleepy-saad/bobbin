@@ -132,6 +132,14 @@ pub struct Labels<'a> {
 }
 
 /// Decide what the person is doing relative to the current task.
+/// Tools that are neither work nor drift: switching to them never counts against you.
+pub const NEUTRAL_APPS: &[&str] = &[
+    "explorer.exe", "taskmgr.exe", "snippingtool.exe", "screenclippinghost.exe", "fpilot.exe", "shellexperiencehost.exe",
+    "searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe", "lockapp.exe", "systemsettings.exe", "notepad.exe",
+    "calc.exe", "calculatorapp.exe", "mspaint.exe", "textinputhost.exe", "sharex.exe", "everything.exe", "files.exe",
+    "lightshot.exe", "control.exe", "mmc.exe", "rundll32.exe", "openwith.exe", "pickerhost.exe",
+];
+
 pub fn classify(a: &Activity, task: Option<&Task>, rel: &dyn Relatedness, labels: &Labels) -> Classified {
     let (item, item_title) = item_key(a);
     let out = |verdict, layer: &str, why: &str, r: Option<f32>| Classified {
@@ -165,6 +173,12 @@ pub fn classify(a: &Activity, task: Option<&Task>, rel: &dyn Relatedness, labels
     }
     if a.source == "window" && a.exe.eq_ignore_ascii_case("bobbin.exe") {
         return out(Verdict::Free, "rules", "Bobbin itself", None);
+    }
+    if a.source == "window" && NEUTRAL_APPS.iter().any(|x| a.exe.eq_ignore_ascii_case(x)) {
+        return out(Verdict::Free, "rules", "A system tool", None);
+    }
+    if a.url.starts_with("chrome://") || a.url.starts_with("edge://") || a.url.starts_with("about:") || a.title == "New Tab" || a.title == "New tab" {
+        return out(Verdict::Free, "rules", "A browser page", None);
     }
     if is_feed(&a.url) {
         return out(Verdict::DriftClear, "rules", "Feed during a focus block", None);

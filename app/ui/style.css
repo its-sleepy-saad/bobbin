@@ -331,3 +331,32 @@ details.grp .chips{padding-bottom:14px}
 .dash{--lh:clamp(70px,12vh,130px)}
 #daycard .lanes{margin-top:clamp(20px,5vh,56px)}
 #daycard .dstats{margin-top:auto}
+
+
+/* 1.0: title bar with the wordmark, End day beside the gear */
+.tb{height:58px;padding:0 18px 0 24px;gap:12px}
+.tb .wm{font-size:26px;letter-spacing:.02em}
+.dash{height:calc(100vh - 58px)}
+.dash.withbanner{height:calc(100vh - 58px - 56px)}
+.ob{height:calc(100vh - 58px)}
+/* Onboarding: the question is exactly as wide as the progress bar */
+.ob .steps{max-width:680px}
+.obbody h2{max-width:680px;margin:0 auto 26px;font-size:clamp(30px,4.6vh,44px);text-wrap:balance}
+/* Added turns periwinkle */
+.qr .pb.done{background:var(--plan);color:var(--on)}
+.qr .pb.done .ic{background:var(--card);color:var(--ink)}
+/* Colour key without the grey pills */
+.key span{background:none;padding:4px 0}
+.areas{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+/* Arrow over the plan row, snake below */
+.arrow{position:absolute;top:-16px;width:0;height:0;margin-left:-8px;border-left:8px solid transparent;border-right:8px solid transparent;border-top:11px solid var(--ink);transition:left 1s linear;z-index:3}
+#daycard .lanes{margin-top:clamp(28px,5vh,56px)}
+.snake{margin-top:14px}
+.snake svg{width:100%;display:block;overflow:visible}
+.sk{fill:none;stroke-linecap:round;stroke-width:7}
+.sk.track{stroke:var(--raise)}
+.sk.on{stroke:var(--plan)}.sk.drift{stroke:var(--drift)}.sk.fun{stroke:var(--fun)}
+.cb{fill:var(--ink);stroke:var(--card);stroke-width:2}
+.tip{fill:var(--ink);stroke:var(--card);stroke-width:2.5}
+.tip-ring{fill:none;stroke:var(--ink);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ring 1.6s var(--out) infinite}
+@keyframes ring{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}

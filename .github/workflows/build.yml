@@ -44,7 +44,7 @@ jobs:
         with:
           name: bobbin-windows
           path: |
-            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
             bobbin-extension.zip
 
       - name: Release
@@ -52,5 +52,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
             bobbin-extension.zip

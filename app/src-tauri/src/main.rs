@@ -233,6 +233,18 @@ const PICK_SCRIPT: &str = r##"
 (() => {
   if (window.__bobbinPick) return; window.__bobbinPick = 1;
   const send = (u, t) => { location.href = "https://bobbin.pick/?u=" + encodeURIComponent(u) + "&t=" + encodeURIComponent((t || "").trim()); };
+  const close = () => { location.href = "https://bobbin.pick/?close=1"; };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, true);
+  const deco = () => {
+    if (!document.body || document.getElementById("bobbin-x")) return;
+    const st = document.createElement("style");
+    st.textContent = "#bobbin-x{position:fixed;top:10px;right:10px;z-index:2147483647;width:30px;height:30px;border-radius:50%;border:0;background:#f2806e;color:#1b1b1d;font:600 16px/30px system-ui;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s}#bobbin-x:active{transform:scale(.88)}" +
+      "ytd-mini-guide-renderer,#guide,tp-yt-app-drawer,#voice-search-button,ytd-masthead #end{display:none!important}ytd-page-manager{margin-left:0!important}";
+    document.head.appendChild(st);
+    const b = document.createElement("button"); b.id = "bobbin-x"; b.textContent = "\u00d7"; b.title = "Close"; b.onclick = close;
+    document.body.appendChild(b);
+  };
+  document.addEventListener("DOMContentLoaded", deco); setTimeout(deco, 800);
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
@@ -258,8 +270,10 @@ const PICK_SCRIPT: &str = r##"
 "##;
 
 /// A small window with the real YouTube or Google results. A click attaches the result to the task.
+/// A popover beside the material card with the real YouTube or Google results. A click attaches the result.
+/// Async on purpose: building a window inside a synchronous command deadlocks WebView2 on Windows.
 #[tauri::command]
-fn open_picker(app: AppHandle, url: String, task: String) -> Result<(), String> {
+async fn open_picker(app: AppHandle, url: String, task: String, x: f64, y: f64) -> Result<(), String> {
     let parsed: tauri::Url = url.parse().map_err(|_| "bad url".to_string())?;
     if !matches!(parsed.host_str(), Some(h) if h.ends_with("youtube.com") || h.contains("google.")) {
         return Err("only YouTube and Google".into());
@@ -267,11 +281,27 @@ fn open_picker(app: AppHandle, url: String, task: String) -> Result<(), String> 
     if let Some(w) = app.get_webview_window("picker") {
         let _ = w.destroy();
     }
+    let main = app.get_webview_window("main").ok_or("no main window")?;
+    let sf = main.scale_factor().map_err(|e| e.to_string())?;
+    let ip = main.inner_position().map_err(|e| e.to_string())?;
+    let is = main.inner_size().map_err(|e| e.to_string())?;
+    let (w, h) = (500.0, 640.0_f64.min(is.height as f64 / sf - 40.0).max(360.0));
+    // Left of the material card, centred on the Pick button, kept inside Bobbin's window.
+    let (ox, oy) = (ip.x as f64 / sf, ip.y as f64 / sf);
+    let px = (ox + x - w - 14.0).max(ox + 10.0);
+    let py = (oy + y - h / 2.0).clamp(oy + 10.0, oy + is.height as f64 / sf - h - 10.0);
     let handle = app.clone();
-    tauri::WebviewWindowBuilder::new(&app, "picker", tauri::WebviewUrl::External(parsed))
-        .title(if url.contains("youtube.com") { "Pick a video" } else { "Pick a page" })
-        .inner_size(980.0, 720.0)
-        .center()
+    let win = tauri::WebviewWindowBuilder::new(&app, "picker", tauri::WebviewUrl::External(parsed))
+        .title("Bobbin")
+        .inner_size(w, h)
+        .position(px, py)
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .shadow(true)
+        .focused(true)
+        .parent(&main)
+        .map_err(|e| e.to_string())?
         .additional_browser_args(BROWSER_ARGS)
         .initialization_script(PICK_SCRIPT)
         .on_navigation(move |u| {
@@ -280,25 +310,40 @@ fn open_picker(app: AppHandle, url: String, task: String) -> Result<(), String> 
             }
             let q: std::collections::HashMap<String, String> = u.query_pairs().into_owned().collect();
             let link = q.get("u").cloned().unwrap_or_default();
-            if link.starts_with("https://") || link.starts_with("http://") {
-                let title = q.get("t").cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| link.clone());
-                let h = handle.clone();
-                let task = task.clone();
-                // Leave the navigation callback before touching windows.
-                std::thread::spawn(move || {
+            let h = handle.clone();
+            let task = task.clone();
+            // Leave the navigation callback before touching windows.
+            std::thread::spawn(move || {
+                if link.starts_with("https://") || link.starts_with("http://") {
+                    let title = q.get("t").cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| link.clone());
                     if let Some(svc) = h.try_state::<Arc<Service>>() {
                         svc.pick(&task, &link, &title);
                     }
                     let _ = h.emit_to("main", "picked", json!({ "task": task, "title": title }));
+                }
+                if let Some(w) = h.get_webview_window("picker") {
+                    let _ = w.close();
+                }
+            });
+            false
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    // Like a popover: clicking anywhere else closes it.
+    let opened = std::time::Instant::now();
+    let h2 = app.clone();
+    win.on_window_event(move |e| {
+        if let WindowEvent::Focused(false) = e {
+            if opened.elapsed().as_millis() > 700 {
+                let h = h2.clone();
+                std::thread::spawn(move || {
                     if let Some(w) = h.get_webview_window("picker") {
                         let _ = w.close();
                     }
                 });
             }
-            false
-        })
-        .build()
-        .map_err(|e| e.to_string())?;
+        }
+    });
     Ok(())
 }
 

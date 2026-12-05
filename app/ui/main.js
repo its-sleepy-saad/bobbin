@@ -42,8 +42,10 @@ const isWork = (t) => t.kind === "deep" || t.kind === "small";
 // ---------- Title bar ----------
 function titlebar() {
   const end = S.screen === "day" && shown !== "evening" ? '<button class="pb red sm" id="endday">End day</button>' : "";
-  return `<header class="tb" data-tauri-drag-region>${end}<div class="sp" data-tauri-drag-region></div>
-    <button class="ib" id="gear" aria-label="Settings">${ICON.gear}${S.browser || !S.settings.onboarded ? "" : '<i class="bd"></i>'}</button>
+  const onb = S.settings.onboarded;
+  const brand = shown === "onboarding" ? "" : '<span class="wm disp" data-tauri-drag-region>Bobbin</span>';
+  return `<header class="tb" data-tauri-drag-region>${brand}<div class="sp" data-tauri-drag-region></div>${end}
+    ${onb ? `<button class="ib" id="gear" aria-label="Settings">${ICON.gear}${S.browser ? "" : '<i class="bd"></i>'}</button>` : ""}
     <div class="wc"><button class="mn" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><button class="mx" aria-label="Maximise"><svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button class="cl" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div></header>`;
 }
 function wireTitlebar() {
@@ -52,7 +54,7 @@ function wireTitlebar() {
   tb.querySelector(".mx").onclick = () => win("max");
   tb.querySelector(".cl").onclick = () => win("close");
   tb.addEventListener("dblclick", (e) => { if (e.target.hasAttribute("data-tauri-drag-region")) win("max"); });
-  $("gear").onclick = openSettings;
+  if ($("gear")) $("gear").onclick = openSettings;
   if ($("endday")) $("endday").onclick = () => confirmEnd();
 }
 function updateTitlebar() {
@@ -316,6 +318,8 @@ function wireChips(host, after) {
 let wi = 0;
 function morning() {
   const tasks = S.tasks;
+  const keepY = shown === "morning" ? scrollY : 0;
+  const openGroups = [...app.querySelectorAll("details.grp")].map((d) => d.open);
   app.innerHTML = titlebar() + `<main class="flow plan"><h2 class="disp">Plan today</h2>
     <div id="plist">${tasks.length ? tasks.map((t) => `<div class="ti"><span class="dot" style="--c:${color(t)};border-color:${color(t)}"></span><span class="nm">${esc(t.title)}</span>${t.kind === "anchor" || t.kind === "rest" ? "" : `<button class="tc" data-len="${t.id}">${t.mins} min</button>`}<button class="mainb${t.main ? " on" : ""}" data-main="${t.id}">Main</button><button class="x" data-rm="${t.id}" aria-label="Remove">×</button></div>`).join("") : '<p class="empty">Tap tasks in from below.</p>'}</div>
     <div class="seg c energy" id="energy"><i></i><button data-c="var(--fun)" data-v="low">Low energy</button><button data-c="var(--plan)" data-v="ok">OK</button><button data-c="var(--coral)" data-v="high">High</button></div>
@@ -323,6 +327,8 @@ function morning() {
     ${tasks.length ? `<div class="lbl">Start with</div><div class="wwrap"><div class="wband"></div><div class="wheel" id="wheel"><div class="pad"></div>${tasks.map((t) => `<div>${esc(t.title)}</div>`).join("")}<div class="pad"></div></div></div>
     <div style="margin-top:14px">${pb("Start " + esc(tasks[0].title), { id: "go", cls: "wide" })}</div>` : ""}
     <div class="lbl">Add to today</div>${chipsHtml()}</main>`;
+  if (openGroups.length) app.querySelectorAll("details.grp").forEach((d, i) => { if (i < openGroups.length) d.open = openGroups[i]; });
+  scrollTo(0, keepY);
   wireTitlebar();
   wireChips(app, refresh);
   app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { await call("remove_task", { id: b.dataset.rm }); snd("soft"); refresh(); });
@@ -360,9 +366,10 @@ function dashboard() {
       <div><div class="xpb"><i id="xpb"></i></div><div class="row" style="justify-content:space-between"><span class="disp" style="font-size:20px" id="xpt"></span></div></div></div>
       <div class="areas" id="areas"></div><div class="learned" id="learned"></div><span class="gain disp" id="gain"></span></section>
     <section class="card" id="daycard"><div class="dl-top"><div class="row" style="gap:14px"><h2 class="disp">Today</h2><div class="seg" id="view"><i></i><button>Now</button><button>Whole day</button></div></div><span class="disp big" id="onplan"></span></div>
-      <div class="lanes" id="lanes"><div class="lane" id="plan"></div><div class="lane act" id="act"></div><div class="needle" id="needle"></div></div>
+      <div class="lanes" id="lanes"><i class="arrow" id="arrow"></i><div class="lane" id="plan"></div></div>
       <div class="axis" id="axis"></div>
-      <div class="key"><span><i style="background:var(--plan)"></i>Plan</span><span><i style="background:var(--drift)"></i>Drift</span><span><i style="background:var(--fun)"></i>Fun, rest</span><span><i style="background:var(--ink)"></i>Came back</span></div>
+      <div class="snake"><svg id="snake" aria-label="What you did, in four rows"></svg></div>
+      <div class="key"><span><i style="background:var(--plan)"></i>On plan</span><span><i style="background:var(--drift)"></i>Drift</span><span><i style="background:var(--fun)"></i>Fun, rest</span><span><i style="background:var(--ink)"></i>Came back</span></div>
       <div class="dstats"><div><small>Focused</small><b class="disp" id="stF"></b></div><div><small>Drift</small><b class="disp" id="stD" style="color:var(--drift)"></b></div><div><small>Came back</small><b class="disp" id="stC"></b></div><div><small>Next up</small><b class="disp" id="stN" style="font-size:22px;margin-top:10px"></b></div></div></section>
   </div><div class="col r">
     <section class="card" id="taskcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Tasks</h2><span class="disp" style="font-size:20px;color:var(--sec)" id="taskcount"></span></div>
@@ -375,7 +382,8 @@ function dashboard() {
   </div></main>`;
   wireTitlebar();
   if ($("endq")) $("endq").onclick = async () => { await call("end_quiet"); shown = ""; refresh(); };
-  seg($("view"), view === "day" ? 1 : 0, (i) => { view = i ? "day" : "now"; $("lanes").classList.remove("ready"); drawDay(); requestAnimationFrame(() => requestAnimationFrame(() => $("lanes")?.classList.add("ready"))); });
+  seg($("view"), view === "day" ? 1 : 0, (i) => { view = i ? "day" : "now"; drawDay(); });
+  new ResizeObserver(() => drawSnake()).observe($("snake"));
   const card = $("taskcard");
   $("addt").onclick = () => { card.classList.add("open"); snd("open"); };
   $("scrim").onclick = () => { card.classList.remove("open"); snd("close"); };
@@ -387,9 +395,9 @@ function dashboard() {
   $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
   $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? $("rows").scrollHeight : CLOSED) + "px"; snd(open ? "open" : "close"); };
   $("qtask").onchange = (e) => (qtask = e.target.value);
+  if (window.BOBBIN_DEMO && !$("q").value) $("q").value = "Biology one shot CQ";
   search();
   update();
-  requestAnimationFrame(() => requestAnimationFrame(() => $("lanes")?.classList.add("ready")));
 }
 
 async function search() {
@@ -400,7 +408,12 @@ async function search() {
   rows.querySelectorAll("[data-i]").forEach((b) => b.onclick = async () => {
     const r = list[+b.dataset.i];
     if (!qtask) { showToast("Add a task first"); return; }
-    if (r.pick) { snd("open"); call("open_picker", { url: r.pick, task: qtask }); return; }
+    if (r.pick) {
+      window.__pickAnchor = b; snd("open");
+      const cr = b.closest(".card").getBoundingClientRect(), br = b.getBoundingClientRect();
+      call("open_picker", { url: r.pick, task: qtask, x: cr.left, y: br.top + br.height / 2 }).catch(() => showToast("Couldn't open the search"));
+      return;
+    }
     if (b.classList.contains("done")) return;
     await call("attach", { id: qtask, resource: r.resource });
     b.querySelector(".lb").textContent = "Added"; b.classList.add("done"); burst(b); snd("add");
@@ -409,7 +422,8 @@ async function search() {
 on("picked", (m) => {
   const t = S?.tasks.find((x) => x.id === m.task);
   showToast(`Added to ${t ? t.title : "your task"}: ${m.title}`);
-  burst($("q")); snd("add");
+  const a = window.__pickAnchor;
+  burst(a && document.contains(a) ? a : $("q")); snd("add");
   refresh();
 });
 
@@ -422,8 +436,9 @@ function update() {
   lvn.textContent = st.level;
   $("xpb").style.width = (st.xp / 200) * 100 + "%";
   $("xpt").textContent = st.xp + " / 200 XP";
-  const areas = Object.entries(st.area_xp || {}).filter(([n]) => !["Fun", "Rest", "Life"].includes(n)).sort((a, b) => b[1] - a[1]).slice(0, 3), mx = Math.max(1, ...areas.map((a) => a[1]));
-  const cols = ["var(--plan)", "var(--coral)", "var(--fun)"];
+  const xp = { ...Object.fromEntries((S.settings.areas || []).map((a) => [a, 0])), ...(st.area_xp || {}) };
+  const areas = Object.entries(xp).filter(([n]) => !["Fun", "Rest", "Life"].includes(n)).sort((a, b) => b[1] - a[1]).slice(0, 6), mx = Math.max(1, ...areas.map((a) => a[1]));
+  const cols = ["var(--plan)", "var(--coral)", "var(--fun)", "var(--plan)", "var(--coral)", "var(--fun)"];
   $("areas").innerHTML = areas.map(([n, v], i) => `<div class="ar" title="${esc(n)}"><small>${esc(shortName(n))}<b>${v}</b></small><div class="b"><i style="width:${(v / mx) * 100}%;background:${cols[i]}"></i></div></div>`).join("");
   $("learned").innerHTML = `<span>Focus span <b>${Math.round(S.profile.attention)} min</b></span><span>Sleep <b>about ${h12(S.profile.sleep)}</b></span>${S.paused ? "<span><b>Paused</b></span>" : ""}`;
   const list = $("tasklist");
@@ -463,6 +478,44 @@ function gain(n) { const g = $("gain"); if (!g) return; g.textContent = "+" + n;
 
 // Day line: epoch minutes mapped onto a window of the local day.
 const segEls = [];
+let win_ = [0, 1];
+// What you actually did, as a thin line folded into four rows so slow progress is visible.
+// It redraws every second from the real clock, so the tip keeps creeping forward between updates.
+function drawSnake() {
+  const svg = $("snake");
+  if (!svg || !S) return;
+  const W = svg.clientWidth, ROWS = 4, gap = 32, r = gap / 2, sw = 7, top = sw;
+  if (W < 50) return;
+  const H = top * 2 + gap * (ROWS - 1);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.style.height = H + "px";
+  const x0 = r + sw, x1 = W - r - sw, [a, z] = win_, nowF = Date.now() / 60000;
+  const pos = (t) => { const f = Math.max(0, Math.min(1, (t - a) / (z - a))) * ROWS, k = Math.min(ROWS - 1, Math.floor(f)), g = f - k; return [k % 2 ? x1 - g * (x1 - x0) : x0 + g * (x1 - x0), top + k * gap, k]; };
+  const rowT = (k) => a + ((z - a) * k) / ROWS;
+  // The track: rows joined by half-circle turns.
+  let track = `M${x0} ${top}`;
+  for (let k = 0; k < ROWS; k++) {
+    const y = top + k * gap, end = k % 2 ? x0 : x1;
+    track += ` H${end}`;
+    if (k < ROWS - 1) track += ` A${r} ${r} 0 0 ${k % 2 ? 0 : 1} ${end} ${y + gap}`;
+  }
+  const piece = (t0, t1, cls) => {
+    let d = "";
+    for (let k = 0; k < ROWS; k++) {
+      const s0 = Math.max(t0, rowT(k)), s1 = Math.min(t1, rowT(k + 1));
+      if (s1 <= s0) continue;
+      const [ax, ay] = pos(s0 + 1e-6), [bx] = pos(s1 - 1e-6);
+      d += `M${ax} ${ay} H${bx} `;
+      if (t1 > rowT(k + 1) && k < ROWS - 1 && t0 < rowT(k + 1)) { const y = top + k * gap, ex = k % 2 ? x0 : x1; d += `M${ex} ${y} A${r} ${r} 0 0 ${k % 2 ? 0 : 1} ${ex} ${y + gap} `; }
+    }
+    return d ? `<path class="sk ${cls}" d="${d}"/>` : "";
+  };
+  const segs = S.segments.map((sg, i) => { const live = i === S.segments.length - 1 && sg.t1 >= S.now; return piece(sg.t0, live ? Math.max(sg.t0 + 0.25, nowF) : sg.t1, sg.state); }).join("");
+  const backs = (S.stats.came_back || []).map((t) => { const [x, y] = pos(t); return `<circle class="cb" cx="${x}" cy="${y}" r="4.5"/>`; }).join("");
+  const [tx, ty] = pos(nowF);
+  svg.innerHTML = `<path class="sk track" d="${track}"/>${segs}${backs}<circle class="tip-ring" cx="${tx}" cy="${ty}" r="7"/><circle class="tip" cx="${tx}" cy="${ty}" r="6"/>`;
+}
+setInterval(() => { if (shown === "day" && !document.hidden) { drawSnake(); const ar = $("arrow"); if (ar) { const [a, z] = win_; ar.style.left = Math.max(0, Math.min(100, ((Date.now() / 60000 - a) / (z - a)) * 100)) + "%"; } } }, 1000);
 function drawDay() {
   if (!$("plan")) return;
   const now = S.now, local = (m) => m + S.offset;
@@ -474,19 +527,9 @@ function drawDay() {
   const P = (t) => ((t - a) / (z - a)) * 100;
   const cur = S.current;
   $("plan").innerHTML = S.tasks.filter((t) => t.start).map((t) => { const len = t.kind === "anchor" || t.kind === "rest" ? Math.min(t.mins, 45) : t.mins; return `<div class="blk ${isWork(t) ? "p" : "f"}${t.done ? " done" : ""}${t.id === cur && !t.done ? " cur" : ""}" style="left:${P(t.start)}%;width:${Math.max(0.5, P(t.start + len) - P(t.start))}%" title="${esc(t.title)}">${esc(t.title)}</div>`; }).join("");
-  const act = $("act");
-  S.segments.forEach((s, i) => {
-    let el = segEls[i];
-    if (!el || !el.isConnected) { el = document.createElement("div"); act.appendChild(el); segEls[i] = el; }
-    const live = i === S.segments.length - 1 && s.t1 >= now;
-    el.className = "sg " + s.state + (live ? " live" : "");
-    el.style.left = P(s.t0) + "%";
-    // The live segment is drawn to where it will be at the next tick and grows there smoothly.
-    el.style.width = Math.max(0.8, P(live ? Math.max(s.t1, now + 0.25) : s.t1) - P(s.t0)) + "%";
-  });
-  document.querySelectorAll("#lanes .tick").forEach((t) => t.remove());
-  for (const t of S.stats.came_back || []) { const i = document.createElement("i"); i.className = "tick"; i.style.left = P(t) + "%"; $("lanes").appendChild(i); }
-  $("needle").style.left = Math.max(0, Math.min(100, P(now + 0.25))) + "%";
+  win_ = [a, z];
+  $("arrow").style.left = Math.max(0, Math.min(100, P(Date.now() / 60000))) + "%";
+  drawSnake();
   const step = z - a <= 480 ? 60 : z - a <= 900 ? 120 : 180;
   let ax = "";
   for (let t = Math.ceil((a + 20 + S.offset) / step) * step - S.offset; t < z - 15; t += step) ax += `<span style="left:${P(t)}%">${h12(t + S.offset).replace(":00", "")}</span>`;

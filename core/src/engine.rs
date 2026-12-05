@@ -140,6 +140,9 @@ pub struct Engine {
     /// A break the person chose; nudges wait until it ends.
     #[serde(default)]
     break_until: Option<Minute>,
+    /// When the open nudge was shown. Unanswered nudges expire, so one lost nudge can't block the rest.
+    #[serde(default)]
+    open_at: Option<Minute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +162,10 @@ pub struct Outcome {
     pub rewind: u32,
     /// Pause the playing video (a break started).
     pub pause: bool,
+    /// Close the tab the person was drifting in (they answered "No, switch").
+    pub close_tab: bool,
+    /// Close the material tab opened in the background; it isn't needed now.
+    pub drop_preload: bool,
     pub xp: u32,
     pub task: Option<String>,
 }
@@ -204,6 +211,7 @@ impl Engine {
             tick_s: 60,
             acc: 0,
             break_until: None,
+            open_at: None,
         }
     }
 
@@ -376,6 +384,16 @@ impl Engine {
 
     /// `tod` is the local minute of the day, used for late-night rules.
     pub fn tick(&mut self, now: Minute, tod: u32, a: &Activity, signals: &[Signal], rel: &dyn Relatedness) -> Vec<Action> {
+        let out = self.tick_inner(now, tod, a, signals, rel);
+        match (&self.open_nudge, self.open_at) {
+            (Some(_), None) => self.open_at = Some(now),
+            (None, _) => self.open_at = None,
+            _ => {}
+        }
+        out
+    }
+
+    fn tick_inner(&mut self, now: Minute, tod: u32, a: &Activity, signals: &[Signal], rel: &dyn Relatedness) -> Vec<Action> {
         let mut out = vec![];
         let mut brk = false;
         // Ticks can be shorter than a minute: drift counts seconds, the stats count whole minutes.
@@ -383,6 +401,15 @@ impl Engine {
         self.acc += dt;
         let m = self.acc / 60;
         self.acc %= 60;
+        // An unanswered nudge expires after 2 minutes. It counts as ignored: nothing is learned from it.
+        if let (Some(n), Some(at)) = (&self.open_nudge, self.open_at) {
+            if now - at >= 2 {
+                self.cooldown.insert(n.item.clone(), now + 1);
+                self.open_nudge = None;
+                self.drift.pending = 0;
+                out.push(Action::DropPreload);
+            }
+        }
         for s in signals {
             match s {
                 Signal::FeedItem { dwell, topic } => {
@@ -499,12 +526,6 @@ impl Engine {
                 self.drift_items.entry(c.item.clone()).or_insert((c.item_title.clone(), 0)).1 += m;
                 let thr = self.profile.max_drift_s.max(30);
                 self.drift.threshold = thr;
-                if !self.drift.preloaded && self.drift.secs * 10 >= thr * 6 {
-                    if let Some(r) = t.resources.first() {
-                        self.drift.preloaded = true;
-                        out.push(Action::Preload { task: t.id.clone(), resource: r.clone() });
-                    }
-                }
                 let cooled = self.cooldown.get(&c.item).map_or(true, |&m| now >= m);
                 // Unclear content (a random video): ask first, unless already told it isn't for this task.
                 let said_no = self.denied.contains(&format!("{}|{}", t.id, c.item));
@@ -514,6 +535,11 @@ impl Engine {
                     match self.drift.asked_at {
                         None if self.asked.insert(format!("{}|{}", t.id, c.item)) => {
                             self.drift.asked_at = Some(self.drift.secs);
+                            // Have the material ready behind the question, so "No, switch" is instant.
+                            if let (false, Some(r)) = (self.drift.preloaded, t.resources.first()) {
+                                self.drift.preloaded = true;
+                                out.push(Action::Preload { task: t.id.clone(), resource: r.clone() });
+                            }
                             out.push(Action::Ask { task: t.id.clone(), item: c.item.clone(), title: c.item_title.clone() });
                             ready = false;
                         }
@@ -526,6 +552,10 @@ impl Engine {
                     self.drift.pending += dt;
                     // Wait for a natural break, but at most 30 s.
                     if brk || self.drift.asked_at.is_some() || self.drift.pending >= 30 || dt >= 60 && self.drift.pending >= 60 {
+                        if let (false, Some(r)) = (self.drift.preloaded, t.resources.first()) {
+                            self.drift.preloaded = true;
+                            out.push(Action::Preload { task: t.id.clone(), resource: r.clone() });
+                        }
                         let n = Nudge {
                             id: self.next_id(),
                             kind: NudgeKind::Drift,
@@ -770,6 +800,7 @@ impl Engine {
             (NudgeKind::Drift, Choice::Secondary) => {
                 // "This is fine": Bobbin stepped in too early for this person. Give more room next time.
                 self.learn_drift(1.15);
+                o.drop_preload = true;
                 if n.item.starts_with("video:") || n.item.starts_with("page:") || n.item.starts_with("app:") {
                     if let Some(t) = &n.task { self.allowed.insert(format!("{}|{}", t, n.item)); }
                 } else {
@@ -817,9 +848,31 @@ impl Engine {
     }
 
     /// The answer to "Is this for <task>?"
-    pub fn answer_ask(&mut self, task: &str, item: &str, yes: bool) {
+    /// The answer to "Is this for <task>?". No means "take me back": close this tab and switch.
+    pub fn answer_ask(&mut self, task: &str, item: &str, yes: bool, now: Minute) -> Outcome {
         let key = format!("{task}|{item}");
-        if yes { self.allowed.insert(key); } else { self.denied.insert(key); }
+        let mut o = Outcome::default();
+        if yes {
+            self.allowed.insert(key);
+            self.drift = Drift::default();
+            o.drop_preload = true;
+            return o;
+        }
+        self.denied.insert(key);
+        if self.task(task).is_none() {
+            return o;
+        }
+        self.learn_drift(0.95);
+        self.stats.switches += 1;
+        let area = self.task(task).map(|x| x.area.clone()).unwrap_or_default();
+        self.gain(15, &area);
+        o.xp = 15;
+        o.open = self.start_task(task, now);
+        o.task = Some(task.to_string());
+        o.close_tab = true;
+        self.open_nudge = None;
+        self.feed_session = 0;
+        o
     }
 
     /// The evening sort: useful items count as on plan next time.

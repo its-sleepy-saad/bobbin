@@ -131,10 +131,15 @@
       .pri:hover .ic{transform:translateX(2px)}
       .sec{background:#2a2a2e;color:#f2f1ee}
       input{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#161618;color:#f2f1ee;margin-bottom:12px}
-      .ask{position:fixed;left:50%;top:16px;transform:translate(-50%,-140%);background:#8b8ef6;color:#1b1b1d;border-radius:999px;padding:6px 6px 6px 16px;display:flex;gap:6px;align-items:center;font-size:15px;font-weight:600;transition:transform .3s cubic-bezier(.32,.72,0,1)}
+      .ask{position:fixed;left:50%;top:18px;width:min(580px,calc(100vw - 32px));transform:translate(-50%,-150%);background:#1f1f22;color:#f2f1ee;border-radius:999px;padding:7px 7px 7px 26px;display:flex;gap:10px;align-items:center;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.35);transition:transform .34s cubic-bezier(.34,1.3,.64,1)}
       .ask.show{transform:translate(-50%,0)}
-      .ask button{min-height:34px;font-size:14px;background:#1b1b1d;color:#f2f1ee}
-      .ask button.no{background:transparent;color:#1b1b1d}
+      .ask span{flex:1;font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;text-transform:uppercase;font-size:24px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ask .yes{min-height:38px;font-size:14px;padding:0 14px;background:#2a2a2e;color:#aeada9}
+      .ask .no{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px 0 20px;background:#f2f1ee;color:#1b1b1d;font-weight:600;font-size:16px}
+      .ask .no .ic{width:36px;height:36px;border-radius:50%;background:#f2806e;display:grid;place-items:center;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+      .ask .no .ic svg{width:18px;height:18px}
+      .ask .no:hover .ic{transform:translateX(2px)}
+      .ask button:active{transform:scale(.93);transition-duration:.08s}
       .breath{position:fixed;inset:0;background:#8b8ef6;color:#1b1b1d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-size:18px;font-weight:600;opacity:0;transition:opacity .22s}
       .breath.show{opacity:1}
       .breath i{width:120px;height:120px;border-radius:50%;border:2px solid #1b1b1d;background:rgba(27,27,29,.1);animation:br 1.8s cubic-bezier(.65,0,.35,1)}
@@ -161,6 +166,8 @@
       if (kind === "chime") { tone(660, 0.35, 0.05, 0, "sine"); tone(990, 0.4, 0.04, 0.08, "sine"); }
       if (kind === "done") { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 0.05, i * 0.06)); tone(1568, 0.4, 0.03, 0.26, "sine"); }
       if (kind === "soft") tone(300, 0.11, 0.04, 0, "sine");
+      if (kind === "tap") tone(720, 0.05, 0.035, 0, "sine");
+      if (kind === "swoosh") { const n = ac.createBuffer(1, (ac.sampleRate * 0.2) | 0, ac.sampleRate), c = n.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; const src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = n; bp.type = "bandpass"; bp.frequency.setValueAtTime(600, t); bp.frequency.exponentialRampToValueAtTime(1800, t + 0.2); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); src.connect(bp).connect(g).connect(ac.destination); src.start(t); src.stop(t + 0.2); tone(880, 0.25, 0.03, 0.08, "sine"); }
     } catch {}
   }
   function sprinkles(el) {
@@ -221,11 +228,12 @@
     askEl?.remove();
     const a = document.createElement("div");
     a.className = "ask";
-    a.innerHTML = '<span></span><button class="yes">Yes</button><button class="no">No</button>';
+    a.innerHTML = '<span></span><button class="yes">Yes</button><button class="no">No, switch<b class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#1b1b1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></button>';
     a.querySelector("span").textContent = `Is this for ${m.taskTitle || "your task"}?`;
     const done = (yes) => { send({ type: "ask_answer", task: m.task, item: m.item, yes }); a.classList.remove("show"); setTimeout(() => a.remove(), 300); };
-    a.querySelector(".yes").onclick = () => done(true);
-    a.querySelector(".no").onclick = () => done(false);
+    a.querySelector(".yes").onclick = () => { sound("tap"); done(true); };
+    a.querySelector(".no").onclick = (e) => { sprinkles(e.currentTarget); sound("chime"); breath(`Breathe in. ${m.taskTitle || "Your task"} is ready.`); done(false); };
+    sound("swoosh");
     s.appendChild(a);
     askEl = a;
     requestAnimationFrame(() => requestAnimationFrame(() => a.classList.add("show")));
@@ -259,6 +267,7 @@
           setTimeout(closeCard, switching ? 0 : 380);
         },
         () => { sound("soft"); send({ type: "nudge_response", id: n.id, choice: "secondary" }); });
+      send({ type: "shown", id: n.id });
       reply(true);
       return;
     }

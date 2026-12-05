@@ -45,6 +45,8 @@ pub struct Hub {
     pub signals: Vec<Signal>,
     /// The nudge or claim currently shown, and where.
     pub card_in_browser: bool,
+    /// A nudge sent to the browser and not yet confirmed on screen: (id, when).
+    pub awaiting: Option<(String, std::time::Instant)>,
 }
 
 pub struct Service {
@@ -233,8 +235,17 @@ impl Service {
             let fg = if cfg!(windows) { win::foreground() } else { h.window.clone() };
             h.window = fg.clone();
             let browser_front = fg.exe.is_empty() || win::is_browser(&fg.exe);
-            let mut a = if browser_front && fresh {
+            // The extension only knows the tab it last saw. If the window title disagrees (another
+            // browser, a profile or window without the extension), trust the window title.
+            let agrees = || {
+                let t = h.browser.title.trim();
+                let w = fg.title.trim();
+                fg.exe.is_empty() || t.is_empty() || w.is_empty() || w.starts_with(t) || t.starts_with(strip_browser(w))
+            };
+            let mut a = if browser_front && fresh && agrees() {
                 h.browser.clone()
+            } else if browser_front && !fg.exe.is_empty() && !strip_browser(&fg.title).is_empty() {
+                Activity { source: "window".into(), exe: fg.exe.clone(), title: strip_browser(&fg.title).to_string(), ..Default::default() }
             } else if !fg.exe.is_empty() {
                 Activity { source: "window".into(), exe: fg.exe.clone(), title: fg.title.clone(), ..Default::default() }
             } else {
@@ -291,8 +302,12 @@ impl Service {
                     self.to_ext(json!({ "type": "open", "resource": resource, "background": true }));
                 }
             }
+            Action::DropPreload => self.to_ext(json!({ "type": "drop_preload" })),
             Action::Nudge(n) if !silent => {
-                self.hub.lock().unwrap().card_in_browser = in_browser;
+                let mut h = self.hub.lock().unwrap();
+                h.card_in_browser = in_browser;
+                h.awaiting = if in_browser { Some((n.id.clone(), std::time::Instant::now())) } else { None };
+                drop(h);
                 if in_browser {
                     self.to_ext(json!({ "type": "nudge", "nudge": n }));
                 } else {
@@ -328,6 +343,18 @@ impl Service {
                     h.browser_at = now;
                 }
             }
+            // From Chrome's tab list: always current, even for pages without Bobbin's script.
+            "tab" => {
+                let url = m["url"].as_str().unwrap_or("").to_string();
+                let title = m["title"].as_str().unwrap_or("").to_string();
+                let mut h = self.hub.lock().unwrap();
+                if h.browser.url != url {
+                    h.browser = Activity { source: "browser".into(), url, title, ..Default::default() };
+                } else {
+                    h.browser.title = title;
+                }
+                h.browser_at = now;
+            }
             "signal" => {
                 if let Ok(s) = serde_json::from_value::<Signal>(m["signal"].clone()) {
                     self.hub.lock().unwrap().signals.push(s);
@@ -338,15 +365,37 @@ impl Service {
                 self.respond(m["id"].as_str().unwrap_or(""), choice, m["text"].as_str().map(String::from));
             }
             "ask_answer" => {
-                self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false));
+                let o = self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false), now);
+                if o.close_tab {
+                    // "No, switch": the extension opens the material (already waiting in the background) and closes this tab.
+                    let browser_res = matches!(o.open, Some(Resource::Video { .. } | Resource::Web { .. }));
+                    self.to_ext(json!({ "type": "switch_back", "resource": if browser_res { json!(o.open) } else { Value::Null } }));
+                    match &o.open {
+                        Some(r) if !browser_res => self.open(r),
+                        None => self.ui.show_main(),
+                        _ => {}
+                    }
+                    self.db.lock().unwrap().nudge(now, "ask", "AskNo", "primary", m["task"].as_str().unwrap_or(""));
+                }
+                if o.drop_preload {
+                    self.to_ext(json!({ "type": "drop_preload" }));
+                }
                 self.save();
+                self.push_state();
+            }
+            "shown" => {
+                let mut h = self.hub.lock().unwrap();
+                if h.awaiting.as_ref().map_or(false, |(id, _)| m["id"].as_str() == Some(id.as_str())) {
+                    h.awaiting = None;
+                }
             }
             "claim_response" => {
                 if m["claim"].as_bool().unwrap_or(false) {
                     self.set_done(m["task"].as_str().unwrap_or(""), true);
                 }
             }
-            "undeliverable" => {
+            "undeliverable" | "nudge_tab_closed" => {
+                self.hub.lock().unwrap().awaiting = None;
                 // The browser couldn't show it (a chrome:// page, for example): use Bobbin's own card.
                 if let Some(n) = self.engine.lock().unwrap().open_nudge.clone() {
                     self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
@@ -369,6 +418,9 @@ impl Service {
         self.db.lock().unwrap().nudge(now, id, &kind, if choice == Choice::Primary { "primary" } else { "secondary" }, &task);
         if let Some(r) = &o.open {
             self.open(r);
+        }
+        if o.drop_preload {
+            self.to_ext(json!({ "type": "drop_preload" }));
         }
         if o.rewind > 0 {
             self.to_ext(json!({ "type": "rewind", "secs": o.rewind }));
@@ -591,6 +643,23 @@ impl Service {
         self.push_state();
     }
 
+    /// A nudge sent to the browser that the page never confirmed within 5 s goes to Bobbin's own card.
+    pub fn check_receipts(&self) {
+        let late = {
+            let mut h = self.hub.lock().unwrap();
+            match &h.awaiting {
+                Some((id, at)) if at.elapsed().as_secs() >= 5 => { let id = id.clone(); h.awaiting = None; Some(id) }
+                _ => None,
+            }
+        };
+        if let Some(id) = late {
+            let n = self.engine.lock().unwrap().open_nudge.clone().filter(|n| n.id == id);
+            if let Some(n) = n {
+                self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
+            }
+        }
+    }
+
     pub fn end_quiet_days(&self) {
         self.settings.lock().unwrap().quiet_until = 0;
         self.save();
@@ -636,6 +705,19 @@ impl Service {
         }
         json!(out)
     }
+}
+
+/// "Video title - YouTube - Google Chrome" -> "Video title - YouTube".
+pub fn strip_browser(title: &str) -> &str {
+    const SUFFIX: &[&str] = &[" - Google Chrome", " - Microsoft\u{200b} Edge", " - Microsoft Edge", " - Brave", " - Opera", " - Vivaldi", " — Mozilla Firefox", " - Mozilla Firefox", " - Arc"];
+    let t = title.trim();
+    for s in SUFFIX {
+        if let Some(i) = t.rfind(s) {
+            // Chrome adds the profile name after its own name: "… - Google Chrome - Saad".
+            return t[..i].trim();
+        }
+    }
+    t
 }
 
 fn short_url(u: &str) -> String {

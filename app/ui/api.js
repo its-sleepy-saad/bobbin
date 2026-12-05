@@ -28,6 +28,19 @@ const M = {
   browser: false, token: "K7Q2M9XD", quiet_days: false, paused: false, settings: { onboarded: false, subs: [], shorts: {} },
 };
 let seq = 1;
+// The preview page starts mid-day with a few tasks.
+if (window.BOBBIN_DEMO) {
+  const n = nowMin();
+  Object.assign(M, { screen: "day", plan_start: n - 70, current: "t2", browser: true, settings: { onboarded: true, areas: ["Studies", "ECA", "Health"], subs: ["Studies|Lectures", "Studies|Revision", "ECA|Olympiad prep", "Health|Workout"], shorts: {} },
+    stats: { on_plan_min: 52, drift_min: 6, switches: 2, came_back: [n - 31], xp: 120, level: 4, area_xp: { Studies: 340, "Olympiad prep": 210, Health: 90 } },
+    segments: [{ t0: n - 70, t1: n - 38, state: "on" }, { t0: n - 38, t1: n - 32, state: "drift" }, { t0: n - 32, t1: n + 1, state: "on" }] });
+  M.tasks = [
+    { id: "t1", title: "IAIO Prep", kind: "deep", mins: 50, area: "ECA", main: true, done: true, resources: [], tags: [], on_plan_min: 40, start: n - 130 },
+    { id: "t2", title: "Biology CQ", kind: "deep", mins: 90, area: "Studies", main: false, done: false, resources: [], tags: [], on_plan_min: 30, start: n - 70 },
+    { id: "t3", title: "Workout", kind: "anchor", mins: 50, area: "Health", main: false, done: false, resources: [], tags: [], on_plan_min: 0, start: n + 30 },
+  ];
+  seq = 4;
+}
 function snap() { return { ...M, now: nowMin(), offset: -new Date().getTimezoneOffset(), tod: new Date().getHours() * 60 + new Date().getMinutes(), day: new Date().toISOString().slice(0, 10) }; }
 function layout() { let t = M.plan_start; M.tasks.sort((a, b) => b.main - a.main); if (t) for (const x of M.tasks) { x.start = t; t += x.mins + 10; } }
 async function mock(cmd, a) {
@@ -47,7 +60,15 @@ async function mock(cmd, a) {
     case "attach": { const t = M.tasks.find((x) => x.id === a.id); if (t) t.resources.push(a.resource); break; }
     case "configure": Object.assign(M.profile, a.values.attention ? { attention: a.values.attention } : {}, a.values.max_drift ? { max_drift: a.values.max_drift } : {}); if (a.values.shorts) M.settings.shorts = { ...(M.settings.shorts || {}), ...a.values.shorts }; break;
     case "end_day": M.screen = "evening"; break;
-    case "open_picker": setTimeout(() => mockListeners.picked && mockListeners.picked({ task: a.task, title: "Rotational Motion, Lecture 3" }), 600); return null;
+    case "open_picker": {
+      const { openMockPicker } = await import("./mockpicker.js");
+      openMockPicker({ url: a.url, anchor: window.__pickAnchor, onPick: (title) => {
+        const t = M.tasks.find((x) => x.id === a.task);
+        if (t) t.resources.push({ type: "video", url: a.url, title, pos: 0, dur: 0 });
+        mockListeners.picked && mockListeners.picked({ task: a.task, title });
+      } });
+      return null;
+    }
     case "sort": M.unsorted = M.unsorted.filter((x) => x[0] !== a.item); break;
     default: break;
   }

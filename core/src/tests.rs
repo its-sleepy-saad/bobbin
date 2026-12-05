@@ -84,22 +84,26 @@ fn random_video_asks_at_one_thirty_then_nudges() {
         if ask.is_none() && acts.iter().any(|a| matches!(a, Action::Ask { .. })) { ask = Some(k * 15) }
         if nudges(&acts).contains(&NudgeKind::Drift) { fired = Some(k * 15); break; }
     }
-    assert_eq!(pre, Some(60));
+    // The material is readied behind the question, not before it.
+    assert_eq!(pre, Some(90));
     assert_eq!(ask, Some(90));
     // No answer: 30 s later the nudge comes anyway.
     assert_eq!(fired, Some(120));
 }
 
 #[test]
-fn saying_no_nudges_right_away() {
+fn saying_no_switches_back() {
     let mut e = engine15();
     let doc = video("otto", "The Rise and Fall of the Ottoman Empire", 0.0, true);
     for k in 1..=6 {
         e.tick(at(k), 600, &doc, &[], &WordOverlap);
     }
-    e.answer_ask("chem", "video:otto", false);
-    let acts = e.tick(at(7), 600, &doc, &[], &WordOverlap);
-    assert!(nudges(&acts).contains(&NudgeKind::Drift));
+    // "No, switch": straight back to the lecture at its saved spot, closing the drift tab.
+    let o = e.answer_ask("chem", "video:otto", false, at(7));
+    assert!(o.close_tab);
+    assert!(matches!(o.open, Some(Resource::Video { pos, .. }) if pos == 860.0));
+    assert_eq!(e.stats.switches, 1);
+    assert_eq!(e.profile.max_drift_s, 86);
 }
 
 #[test]
@@ -144,21 +148,25 @@ fn rewind_and_still_here() {
     let mut e = engine();
     let a = video("chem4", "Organic Chemistry Ch 4", 900.0, true);
     let mut id = String::new();
+    let mut at_m = 0;
     for m in 1..=14 {
         for x in e.tick(DAY + m, 600, &a, &[], &WordOverlap) {
-            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id } }
+            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id; at_m = m } }
         }
+        if at_m > 0 { break; }
     }
     assert!(!id.is_empty());
-    let o = e.respond(&id, Choice::Primary, None, DAY + 15);
+    let o = e.respond(&id, Choice::Primary, None, DAY + at_m + 1);
     assert_eq!(o.rewind, 120);
     let mut e = engine();
+    let mut at_m = 0;
     for m in 1..=14 {
         for x in e.tick(DAY + m, 600, &a, &[], &WordOverlap) {
-            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id } }
+            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id; at_m = m } }
         }
+        if at_m > 0 { break; }
     }
-    e.respond(&id, Choice::Secondary, None, DAY + 15);
+    e.respond(&id, Choice::Secondary, None, DAY + at_m + 1);
     assert_eq!(e.profile.zone_idle, 15);
 }
 
@@ -278,4 +286,21 @@ fn sleep_estimate_blends_toward_real_closes() {
     p.nights = vec![1440 + 100, 1440 + 125, 1440 + 80];
     let est = p.sleep_estimate();
     assert!(est > 0 && est < 120, "estimate {est}");
+}
+
+#[test]
+fn unanswered_nudge_expires() {
+    let mut e = engine15();
+    for k in 1..=8 {
+        e.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 4.0, topic: "memes".into() }], &WordOverlap);
+    }
+    assert!(e.open_nudge.is_some());
+    // Two minutes with no answer: it expires and Bobbin can step in again.
+    let mut again = false;
+    for k in 9..=24 {
+        let acts = e.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 4.0, topic: "memes".into() }], &WordOverlap);
+        if k > 9 && nudges(&acts).contains(&NudgeKind::Drift) { again = true; }
+    }
+    assert!(again);
+    assert_eq!(e.profile.max_drift_s, 90); // ignoring teaches nothing
 }

@@ -200,6 +200,8 @@ pub enum Action {
     Ask { task: String, item: String, title: String },
     /// Tell the extension which quiet mode to apply.
     Quiet { mode: QuietMode },
+    /// Close any material tab opened in the background.
+    DropPreload,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

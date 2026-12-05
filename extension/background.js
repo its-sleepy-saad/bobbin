@@ -20,6 +20,8 @@ function setQuiet(mode) {
 let preloaded = new Map(); // resume key -> tabId
 let lastActivity = null;
 let videoTab = null; // the tab that last reported a video
+let askTab = null;   // the tab showing "Is this for …?"
+let nudgeTab = null; // the tab showing a nudge
 let backoff = 1000;
 
 const log = (...a) => console.debug("[bobbin]", ...a);
@@ -164,9 +166,23 @@ async function handle(m) {
     case "claim": {
       const t = await activeTab();
       const ok = t && /^https?:/.test(t.url || "") ? await toTab(t.id, m) : null;
+      if (ok && m.type === "ask") askTab = t.id;
+      if (ok && m.type === "nudge") nudgeTab = t.id;
       if (!ok) send({ type: "undeliverable", id: m.nudge?.id || m.task || "" });
       break;
     }
+    case "switch_back": {
+      // "No, switch": bring up the material (usually already open in the background), then close the drift tab.
+      const from = askTab ?? (await activeTab())?.id;
+      if (m.resource) await openResume(m.resource, false);
+      if (from != null && ![...preloaded.values()].includes(from)) { try { await chrome.tabs.remove(from); } catch {} }
+      askTab = null;
+      break;
+    }
+    case "drop_preload":
+      for (const id of preloaded.values()) { try { await chrome.tabs.remove(id); } catch {} }
+      preloaded.clear();
+      break;
     case "rewind":
     case "pause": {
       const [act] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -205,7 +221,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     }
     return;
   }
-  if (m.type === "signal" || m.type === "nudge_response" || m.type === "ask_answer" || m.type === "claim_response") {
+  if (m.type === "signal" || m.type === "nudge_response" || m.type === "ask_answer" || m.type === "claim_response" || m.type === "shown") {
     send(m);
     return;
   }
@@ -229,9 +245,28 @@ async function reportActive() {
   else if (t) send({ type: "activity", source: "browser", url: t.url || "", title: t.title || "", video: null, away: false });
 }
 
-chrome.tabs.onActivated.addListener(() => { send({ type: "signal", signal: { type: "natural_break" } }); reportActive(); });
-chrome.windows.onFocusChanged.addListener(() => reportActive());
-chrome.tabs.onRemoved.addListener((id) => { for (const [k, v] of preloaded) if (v === id) preloaded.delete(k); });
+// Chrome itself says which tab is in front, so Bobbin knows even when a page's script is missing.
+async function reportTab() {
+  const t = await activeTab();
+  if (t) send({ type: "tab", url: t.url || "", title: t.title || "" });
+}
+chrome.tabs.onActivated.addListener(() => { send({ type: "signal", signal: { type: "natural_break" } }); reportTab(); reportActive(); });
+chrome.windows.onFocusChanged.addListener(() => { reportTab(); reportActive(); });
+chrome.tabs.onUpdated.addListener((id, info, tab) => { if (tab.active && (info.url || info.title)) reportTab(); });
+chrome.tabs.onRemoved.addListener((id) => {
+  for (const [k, v] of preloaded) if (v === id) preloaded.delete(k);
+  if (id === nudgeTab) { nudgeTab = null; send({ type: "nudge_tab_closed" }); }
+  if (id === askTab) askTab = null;
+});
+
+// Tabs opened before the extension was installed or updated have no Bobbin script yet: add it.
+async function injectAll() {
+  for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
+    try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content/bobbin.js"] }); } catch {}
+  }
+}
+chrome.runtime.onInstalled.addListener(injectAll);
+chrome.runtime.onStartup.addListener(injectAll);
 
 setBadge();
 connect();
