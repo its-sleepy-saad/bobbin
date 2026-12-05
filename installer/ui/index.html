@@ -117,6 +117,28 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
   <div class="foot"><button class="pb ghost l" id="optBack"><span class="ic" data-i="left"></span><span class="lb">Back</span></button><button class="pb" id="install2"><span class="lb">Install</span><span class="ic" data-i="right"></span></button></div>
 </div>
 
+<div class="scr" id="s-brow">
+  <h2 class="disp">Add Bobbin to</h2>
+  <div id="blist"></div>
+  <div class="foot"><button class="pb ghost l" id="browBack"><span class="ic" data-i="left"></span><span class="lb">Back</span></button><button class="pb" id="install3"><span class="lb">Install</span><span class="ic" data-i="right"></span></button></div>
+</div>
+
+<style>
+/* Adding the extension: three numbered steps */
+.stp{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.stp .n{width:34px;height:34px;border-radius:50%;background:var(--plan);color:#1b1b1d;display:grid;place-items:center;font:700 18px "Barlow Condensed",sans-serif}
+.stp b{font-weight:500}
+.pb.sm{height:40px;font-size:15px;padding:0 5px 0 16px;gap:10px}.pb.sm .ic{width:30px;height:30px}.pb.sm .ic svg{width:16px;height:16px}
+.pb.plan.sm{background:var(--ink)}
+</style>
+<div class="scr" id="s-guide">
+  <h2 class="disp" id="gTitle">Add to Chrome</h2>
+  <div class="stp"><span class="n">1</span><b id="g1">Open Chrome's extensions page</b><button class="pb plan sm" id="gOpen"><span class="lb">Open</span><span class="ic" data-i="right"></span></button></div>
+  <div class="stp"><span class="n">2</span><b>Turn on Developer mode, top right</b><span></span></div>
+  <div class="stp"><span class="n">3</span><b>Click Load unpacked, paste the folder</b><button class="pb plan sm" id="gCopy"><span class="lb">Copy folder</span><span class="ic" data-i="copy"></span></button></div>
+  <div class="foot"><button class="txt" id="gSkip">Skip</button><button class="pb" id="gNext"><span class="lb">Done</span><span class="ic" data-i="right"></span></button></div>
+</div>
+
 <style>
 /* Installing: big number, a bar that never looks still */
 .prog{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px}
@@ -150,11 +172,11 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 </style>
 <div class="scr" id="s-done">
   <div class="done"><div class="vb" aria-hidden="true"></div><h2 class="disp">Bobbin is ready</h2>
-    <div class="extl" role="checkbox" aria-checked="true" tabindex="0" id="ext"><span class="box"></span>Show me how to add the browser extension</div></div>
-  <div class="foot"><span></span><button class="pb plan" id="launch"><span class="lb">Launch Bobbin</span><span class="ic" data-i="right"></span></button></div>
+    </div>
+  <div class="foot"><span></span><button class="pb plan" id="launch"><span class="lb" id="launchL">Launch Bobbin</span><span class="ic" data-i="right"></span></button></div>
 </div>
 
-<div class="scr" id="s-bye"><div class="done"><h2 class="disp" style="font-size:38px">Opening Bobbin</h2></div></div>
+<div class="scr" id="s-bye"><div class="done"><h2 class="disp" style="font-size:38px">You're all set</h2></div></div>
 <div class="scr" id="s-err"><div class="done"><h2 class="disp" style="font-size:40px">That didn't work</h2><p id="errT" style="margin:0;color:var(--sec);max-width:440px"></p></div>
   <div class="foot"><span></span><button class="pb" id="retry"><span class="lb">Try again</span><span class="ic" data-i="right"></span></button></div></div>
   </div>
@@ -165,7 +187,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 {
 const $ = (id) => document.getElementById(id);
 const svg = (d, w = 2.2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICON = { right: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'), left: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 3) };
+const ICON = { copy: svg('<rect x="8" y="8" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/>', 2), right: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'), left: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 3) };
 document.querySelectorAll("[data-i]").forEach((e) => (e.innerHTML = ICON[e.dataset.i]));
 document.querySelectorAll(".box").forEach((b) => (b.innerHTML = ICON.check.replace('stroke="currentColor"', 'stroke="#1b1b1d"')));
 const VICTORY = '<svg viewBox="0 0 24 24"><g fill="#1b1b1d"><rect x="7.4" y=".6" width="3.2" height="13.4" rx="1.6" transform="rotate(-21 9 13)"/><rect x="13.4" y=".6" width="3.2" height="13.4" rx="1.6" transform="rotate(21 15 13)"/><rect x="5.8" y="12" width="12.4" height="10" rx="4"/></g><path d="M9.4 15.6h5.6M9.4 18.4h5.6M5.8 16.4c1.6.2 3 1.1 3.8 2.6" stroke="var(--plan)" stroke-width="1.3" stroke-linecap="round" fill="none"/></svg>';
@@ -176,8 +198,12 @@ let ac = null;
 const warm = () => { try { ac = ac || new AudioContext(); if (ac.state === "suspended") ac.resume(); } catch {} };
 addEventListener("pointerdown", warm, { capture: true });
 function snd(kind) {
+  try { ac = ac || new AudioContext(); } catch { return; }
+  if (ac.state === "running") play(kind); else ac.resume().then(() => play(kind)).catch(() => {});
+}
+function play(kind) {
   try {
-    warm(); const t = ac.currentTime;
+    const t = ac.currentTime + 0.01;
     const tone = (f1, f2, d, v, type = "sine", dl = 0) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f1, t + dl); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dl + d); g.gain.setValueAtTime(0, t + dl); g.gain.linearRampToValueAtTime(v, t + dl + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dl + d); o.connect(g).connect(ac.destination); o.start(t + dl); o.stop(t + dl + d + .03); };
     const sw = (f1, f2, d, v, dl = 0) => { const n = ac.createBuffer(1, (ac.sampleRate * d) | 0, ac.sampleRate), c = n.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = n; bp.type = "bandpass"; bp.Q.value = 1.2; bp.frequency.setValueAtTime(f1, t + dl); bp.frequency.exponentialRampToValueAtTime(f2, t + dl + d); g.gain.setValueAtTime(0, t + dl); g.gain.linearRampToValueAtTime(v, t + dl + d * .3); g.gain.exponentialRampToValueAtTime(.0001, t + dl + d); s.connect(bp).connect(g).connect(ac.destination); s.start(t + dl); s.stop(t + dl + d); };
     ({
@@ -207,9 +233,9 @@ function burst(el) {
 
 // Screens slide forward and back
 let cur = "welcome";
-const order = ["welcome", "opts", "prog", "done", "bye", "err"];
+const order = ["welcome", "opts", "brow", "prog", "done", "guide", "bye", "err"];
 const T = window.__TAURI__;
-const invoke = (c, a) => T ? T.core.invoke(c, a) : Promise.resolve(c === "info" ? { version: "1.0.0", dir: "C:\\Users\\you\\AppData\\Local\\Bobbin" } : null);
+const invoke = (c, a) => T ? T.core.invoke(c, a) : Promise.resolve(c === "info" ? { version: "1.0.0", dir: "C:\\Users\\you\\AppData\\Local\\Bobbin" } : c === "browsers" ? [{ id: "chrome", name: "Chrome" }, { id: "edge", name: "Edge" }] : c === "ext_dir" ? "C:\\Users\\you\\AppData\\Local\\Bobbin\\extension" : null);
 invoke("info").then((i) => { $("ver").textContent = "Version " + i.version.replace(/\.0$/, ""); $("path").textContent = i.dir; });
 function go(to) {
   const a = $("s-" + cur), b = $("s-" + to), fwd = order.indexOf(to) > order.indexOf(cur);
@@ -222,9 +248,6 @@ function go(to) {
 $("toOpts").onclick = () => { snd("open"); go("opts"); };
 $("optBack").onclick = () => { snd("tap"); go("welcome"); };
 document.querySelectorAll(".tg").forEach((t) => (t.onclick = () => { const on = t.getAttribute("aria-checked") !== "true"; t.setAttribute("aria-checked", on); snd(on ? "snap" : "tap"); }));
-const ext = $("ext");
-const flip = () => { const on = ext.getAttribute("aria-checked") !== "true"; ext.setAttribute("aria-checked", on); snd(on ? "snap" : "tap"); };
-ext.onclick = flip; ext.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
 
 // Installing: steady progress, a light sweeping across it, soft ticks as steps finish
 const STEPS = ["Copying files", "Setting up the browser link", "Adding Bobbin to Start", "Finishing"];
@@ -252,12 +275,47 @@ function install() {
   });
 }
 function finish() {
+  $("launchL").textContent = chosen.length ? "Launch and connect" : "Launch Bobbin";
   go("done");
   setTimeout(() => { burst(document.querySelector("#s-done .vb")); snd("done"); }, 260);
 }
-$("install").onclick = install;
-$("install2").onclick = install;
-$("launch").onclick = (e) => { burst(e.currentTarget); snd("chime"); setTimeout(() => go("bye"), 300); setTimeout(() => invoke("launch", { guide: ext.getAttribute("aria-checked") === "true" }), 900); };
+// Browsers: ask which to add Bobbin to, then walk through each one after installing.
+let found = [], chosen = [], gi = 0, dir = "";
+invoke("browsers").then((b) => {
+  found = b || [];
+  $("blist").innerHTML = found.map((x) => `<div class="opt"><b>${x.name}</b><button class="tg" role="switch" aria-checked="true" data-b="${x.id}" aria-label="${x.name}"></button></div>`).join("");
+  $("blist").querySelectorAll(".tg").forEach((t) => (t.onclick = () => { const on = t.getAttribute("aria-checked") !== "true"; t.setAttribute("aria-checked", on); snd(on ? "snap" : "tap"); }));
+});
+invoke("ext_dir").then((d) => (dir = d || ""));
+const startInstall = () => { chosen = found.filter((x) => $("blist").querySelector(`[data-b="${x.id}"]`)?.getAttribute("aria-checked") === "true"); install(); };
+const toBrowsers = () => { if (found.length) { snd("open"); go("brow"); } else startInstall(); };
+$("install").onclick = toBrowsers;
+$("install2").onclick = toBrowsers;
+$("install3").onclick = startInstall;
+$("browBack").onclick = () => { snd("tap"); go("welcome"); };
+function guide() {
+  const b = chosen[gi], next = chosen[gi + 1];
+  $("gTitle").textContent = "Add to " + b.name;
+  $("g1").textContent = `Open ${b.name}'s extensions page`;
+  $("gOpen").querySelector(".lb").textContent = "Open " + b.name;
+  $("gNext").querySelector(".lb").textContent = next ? "Next: " + next.name : "Done";
+  $("gCopy").querySelector(".lb").textContent = "Copy folder";
+  go("guide");
+}
+$("gOpen").onclick = (e) => { snd("chime"); invoke("open_extensions", { id: chosen[gi].id }); };
+$("gCopy").onclick = async (e) => {
+  try { await navigator.clipboard.writeText(dir); } catch {}
+  e.currentTarget.querySelector(".lb").textContent = "Copied"; burst(e.currentTarget); snd("snap");
+};
+const nextBrowser = () => { gi++; if (gi < chosen.length) { snd("open"); guide(); } else { snd("done"); go("bye"); setTimeout(() => invoke("quit"), 1400); } };
+$("gNext").onclick = nextBrowser;
+$("gSkip").onclick = () => { snd("tap"); nextBrowser(); };
+$("launch").onclick = (e) => {
+  burst(e.currentTarget); snd("chime");
+  invoke("launch");
+  if (chosen.length) { gi = 0; setTimeout(guide, 300); }
+  else { setTimeout(() => go("bye"), 300); setTimeout(() => invoke("quit"), 1400); }
+};
 $("retry").onclick = install;
 const W = T ? T.window.getCurrentWindow() : null;
 document.querySelector(".wc .cl").onclick = () => { snd("close"); setTimeout(() => W && W.close(), 150); };

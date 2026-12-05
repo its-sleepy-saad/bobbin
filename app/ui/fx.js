@@ -12,12 +12,35 @@ const warm = () => { try { ac = ac || new AudioContext(); if (ac.state === "susp
 addEventListener("pointerdown", warm, { capture: true });
 addEventListener("keydown", warm, { capture: true });
 
+// The audio engine can be asleep (it starts paused and pauses when the window hides).
+// Wake it and play once it's running, so no click goes silent.
 export function snd(kind) {
   played = true;
   if (!soundOn) return;
+  try { ac = ac || new AudioContext(); } catch { return; }
+  if (ac.state === "running") play(kind);
+  else ac.resume().then(() => play(kind)).catch(() => {});
+}
+// Many laptops put the audio device to sleep between sounds, swallowing the start of a short click.
+// A silent signal keeps it awake while Bobbin is on screen; it stops when Bobbin is hidden.
+let hum = null;
+function keepAwake() {
+  if (!ac || hum) return;
   try {
-    warm();
-    const t = ac.currentTime;
+    const src = ac.createConstantSource(), g = ac.createGain();
+    src.offset.value = 1; g.gain.value = 0.00001;
+    src.connect(g).connect(ac.destination); src.start();
+    hum = src;
+  } catch {}
+}
+const wake = () => { if (!ac) return; keepAwake(); if (ac.state !== "running") ac.resume().catch(() => {}); };
+addEventListener("focus", wake);
+addEventListener("pointerdown", () => { try { ac = ac || new AudioContext(); } catch { return; } wake(); }, { capture: true });
+document.addEventListener("visibilitychange", () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else wake(); });
+
+function play(kind) {
+  try {
+    const t = ac.currentTime + 0.01;
     const tone = (f1, f2, dur, vol, type, delay) => {
       const d = delay || 0, o = ac.createOscillator(), g = ac.createGain();
       o.type = type || "sine"; o.frequency.setValueAtTime(f1, t + d);

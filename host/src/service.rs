@@ -79,7 +79,7 @@ pub fn day_key() -> String {
     format!("{:04}-{:02}-{:02}", n.year(), n.month(), n.day())
 }
 
-fn rand_token() -> String {
+pub fn rand_token() -> String {
     let t = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
     let mut x = t ^ 0x9E37_79B9_7F4A_7C15 ^ (std::process::id() as u64) << 17;
     let mut s = String::new();

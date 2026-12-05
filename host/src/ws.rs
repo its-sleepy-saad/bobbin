@@ -33,7 +33,7 @@ pub async fn serve(svc: Arc<Service>) {
                 return;
             }
             let quiet = svc.engine.lock().unwrap().quiet;
-            if tx.send(Message::text(json!({ "type": "welcome", "quiet": quiet }).to_string())).await.is_err() {
+            if tx.send(Message::text(json!({ "type": "welcome", "quiet": quiet, "ext_version": ext_version() }).to_string())).await.is_err() {
                 return;
             }
             svc.ext_clients.fetch_add(1, Ordering::Relaxed);
@@ -101,4 +101,12 @@ pub fn start(svc: Arc<Service>) {
             }
         });
     });
+}
+
+/// The version of the extension shipped with this app, so an older loaded copy can reload itself.
+fn ext_version() -> String {
+    serde_json::from_str::<serde_json::Value>(include_str!("../../extension/manifest.json"))
+        .ok()
+        .and_then(|v| v["version"].as_str().map(String::from))
+        .unwrap_or_default()
 }

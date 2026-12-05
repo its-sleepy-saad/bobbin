@@ -206,8 +206,8 @@ function onboarding(dir = 0) {
   const finish = async (skip) => {
     const subs = Object.entries(ob.subs).filter(([a]) => ob.areas.includes(a)).flatMap(([a, l]) => l.map((s) => a + "|" + s));
     await call("onboard", { areas: ob.areas, subs, apps: ob.apps, sleep: ob.times.sleep, wake: ob.times.wake, skipQuiet: skip });
-    await call("configure", { values: { attention: ob.focus[0], max_drift: ob.drift[0] } });
     snd("chime");
+    await call("configure", { values: { attention: ob.focus[0], max_drift: ob.drift[0] } });
     shown = "";
     refresh();
   };
@@ -306,13 +306,13 @@ function chipsHtml() {
 function wireChips(host, after) {
   host.querySelectorAll("[data-add]").forEach((b) => b.onclick = async () => {
     b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-    await call("add_task", { title: b.dataset.add, kind: b.dataset.kind, mins: +b.dataset.mins, area: b.dataset.area });
-    snd("add"); after && after();
+    snd("add");
+    await call("add_task", { title: b.dataset.add, kind: b.dataset.kind, mins: +b.dataset.mins, area: b.dataset.area }); after && after();
   });
   host.querySelectorAll(".chip.add").forEach((addc) => typingChip(addc, async (v) => {
     const kind = addc.dataset.kind || "deep";
-    await call("add_task", { title: v, kind, mins: kind === "deep" ? 50 : 25, area: addc.dataset.area || "Life" });
-    snd("add"); after && after();
+    snd("add");
+    await call("add_task", { title: v, kind, mins: kind === "deep" ? 50 : 25, area: addc.dataset.area || "Life" }); after && after();
   }, "Your own"));
 }
 let wi = 0;
@@ -331,13 +331,13 @@ function morning() {
   app.scrollTop = keepY;
   wireTitlebar();
   wireChips(app, refresh);
-  app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { await call("remove_task", { id: b.dataset.rm }); snd("soft"); refresh(); });
-  app.querySelectorAll("[data-main]").forEach((b) => b.onclick = async () => { await call("set_main", { id: b.dataset.main }); snd("snap"); refresh(); });
-  app.querySelectorAll("[data-len]").forEach((b) => b.onclick = async () => { const t = tasks.find((x) => x.id === b.dataset.len); await call("set_mins", { id: t.id, mins: t.mins === 25 ? 50 : t.mins === 50 ? 90 : 25 }); snd("tap"); refresh(); });
+  app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { snd("soft"); await call("remove_task", { id: b.dataset.rm }); refresh(); });
+  app.querySelectorAll("[data-main]").forEach((b) => b.onclick = async () => { snd("snap"); await call("set_main", { id: b.dataset.main }); refresh(); });
+  app.querySelectorAll("[data-len]").forEach((b) => b.onclick = async () => { const t = tasks.find((x) => x.id === b.dataset.len); snd("tap"); await call("set_mins", { id: t.id, mins: t.mins === 25 ? 50 : t.mins === 50 ? 90 : 25 }); refresh(); });
   const lv = ["low", "ok", "high"].indexOf(S.energy);
   seg($("energy"), lv < 0 ? 1 : lv, (i, b) => call("set_energy", { energy: b.dataset.v }));
-  $("free").onclick = async () => { await call("free_day"); snd("open"); refresh(); };
-  $("same").onclick = async () => { await call("same_as_yesterday"); snd("add"); refresh(); };
+  $("free").onclick = async () => { snd("open"); await call("free_day"); refresh(); };
+  $("same").onclick = async () => { snd("add"); await call("same_as_yesterday"); refresh(); };
   if (!tasks.length) return;
   const wh = $("wheel"), items = [...wh.children].slice(1, -1), lab = $("go").querySelector(".lb");
   wi = Math.min(wi, tasks.length - 1);
@@ -452,7 +452,7 @@ function update() {
       el.dataset.id = t.id;
       el.innerHTML = `<div><div class="ti"><button class="dot" aria-label="Mark done">${VICTORY}</button><span class="nm"></span><em class="len"></em><button class="go">Open</button><button class="x" aria-label="Remove">×</button></div></div>`;
       el.querySelector(".dot").onclick = async (e) => { const btn = e.currentTarget, done = !el.querySelector(".ti").classList.contains("done"); el.querySelector(".ti").classList.toggle("done", done); if (done) { burst(btn); snd("done"); } else snd("soft"); const xp = await call("set_done", { id: t.id, done }); if (xp) gain(xp); refresh(); };
-      el.querySelector(".go").onclick = async () => { await call("start_task", { id: t.id }); snd("chime"); refresh(); };
+      el.querySelector(".go").onclick = async () => { snd("chime"); await call("start_task", { id: t.id }); refresh(); };
       el.querySelector(".x").onclick = async () => { el.classList.add("out"); snd("soft"); await call("remove_task", { id: t.id }); setTimeout(() => el.remove(), 160); };
       list.appendChild(el);
       if (shownOnce) { requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("in"))); list.scrollTo({ top: list.scrollHeight, behavior: "smooth" }); }
@@ -570,7 +570,7 @@ function evening() {
   stack.addEventListener("pointermove", (e) => { if (sx === null) return; const dx = e.clientX - sx; sc.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`; const s = sc.querySelector(".stamp"); s.textContent = dx > 0 ? "Useful" : "Distraction"; s.style.opacity = Math.min(1, Math.abs(dx) / 80); });
   stack.addEventListener("pointerup", (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; sc.style.transition = ""; if (Math.abs(dx) > 80) fling(Math.sign(dx), $("useful")); else { sc.style.transform = "none"; sc.querySelector(".stamp").style.opacity = 0; } });
   if ($("backday")) $("backday").onclick = () => { snd("tap"); shown = ""; draw(S.screen); };
-  $("tomorrow").onclick = async () => { await call("new_day"); snd("chime"); shown = ""; refresh(); };
+  $("tomorrow").onclick = async () => { snd("chime"); await call("new_day"); shown = ""; refresh(); };
 }
 
 // ---------- Claim card inside the app ----------

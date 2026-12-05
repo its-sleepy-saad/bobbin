@@ -154,9 +154,13 @@
   // Small synthesized sounds; they play from a button press, so the page allows audio.
   let ac = null;
   function sound(kind) {
+    try { ac = ac || new AudioContext(); } catch { return; }
+    if (ac.state !== "running") { ac.resume().then(() => playSound(kind)).catch(() => {}); return; }
+    playSound(kind);
+  }
+  function playSound(kind) {
     try {
-      ac = ac || new AudioContext();
-      const t = ac.currentTime;
+      const t = ac.currentTime + 0.01;
       const tone = (f, d, v, delay = 0, type = "triangle") => {
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = type; o.frequency.value = f;

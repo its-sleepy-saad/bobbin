@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bobbin",
   "short_name": "Bobbin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bobbin's browser side: tells the Bobbin app what you're on, hides feeds while you work, and opens the exact spot you left off.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -26,7 +26,8 @@
     "tabs",
     "storage",
     "alarms",
-    "scripting"
+    "scripting",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -44,5 +45,6 @@
       "all_frames": false
     }
   ],
-  "web_accessible_resources": []
+  "web_accessible_resources": [],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzEUe0rpkVwIF2JBr/8cZjAuQI+Yrgv0Sl9ArpsoMW967amtSqUMgSEzaXvWLkem72h7cy4SFoe/FSKPvHyBVOP63HFJiCHfarWz3eziSea+QFxlQZ1H5uNE/VcybaspvW6icFoXXv+HMxaXldKWpPznfJdwYJjjKfdyMqBn9QJQPwWHPd8wGqWnj2iihE+k/QwjlsbBtWSNGjwjDivOhoZdYM8SpX/tEW5ofqWrv2O5fMZW53Xi76zjQMRpuZN1eUz/kZ8A/nsqNBUtjhUJvmAdz/0QsWJwVK7FkwhOet+rQ7L5MnKgdasVGLmzvsRDrpNyrxT9c3Cb9WeBWTCXMzwIDAQAB"
 }

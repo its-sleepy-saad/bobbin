@@ -354,6 +354,16 @@ fn show_main_window(app: AppHandle) {
 }
 
 fn main() {
+    // Started by a browser as the native messaging host: hand over the pairing code and quit, no window.
+    if std::env::args().any(|a| a.starts_with("chrome-extension://")) {
+        let base = if cfg!(windows) {
+            std::path::PathBuf::from(std::env::var("APPDATA").unwrap_or_default())
+        } else {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")
+        };
+        bobbin_host::native::serve(&base.join("app.bobbin.desktop").join("bobbin.db"));
+        return;
+    }
     let minimized = std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -366,6 +376,10 @@ fn main() {
             let ui = Arc::new(TauriUi { app: handle.clone(), pending: pending.clone() });
             let svc = Service::new(&dir.join("bobbin.db"), ui);
             app.manage(pending);
+            // Let the browser extension find Bobbin and connect on its own.
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = bobbin_host::native::register(&exe, &dir);
+            }
             app.manage(svc.clone());
 
             // Start with Windows unless the installer's switch said no. The installer leaves its choice in a file.

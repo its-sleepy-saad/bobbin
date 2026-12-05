@@ -26,10 +26,26 @@ let backoff = 1000;
 
 const log = (...a) => console.debug("[bobbin]", ...a);
 
-async function token() {
+// The Bobbin app hands its code to the extension directly (native messaging), so nobody has to type it.
+// Only this extension's ID is allowed to ask. Typing the code in the popup still works as a fallback.
+function askApp() {
+  return new Promise((res) => {
+    try {
+      chrome.runtime.sendNativeMessage("app.bobbin.host", { type: "token" }, (r) => {
+        if (chrome.runtime.lastError || !r || !r.token) return res("");
+        res(r.token);
+      });
+    } catch { res(""); }
+  });
+}
+async function token(fresh = false) {
   const { token } = await chrome.storage.local.get("token");
+  if (token && !fresh) return token;
+  const t = await askApp();
+  if (t) { await chrome.storage.local.set({ token: t }); hasToken = true; return t; }
   return token || "";
 }
+let refetched = false;
 
 function send(msg) {
   if (ws && ws.readyState === WebSocket.OPEN && paired) ws.send(JSON.stringify(msg));
@@ -147,6 +163,14 @@ async function openResume(r, background) {
 async function handle(m) {
   switch (m.type) {
     case "welcome":
+      // The app ships its own copy of the extension; when that copy is newer, reload from disk to pick it up.
+      if (m.ext_version && m.ext_version !== chrome.runtime.getManifest().version && chrome.runtime.getManifest().update_url === undefined) {
+        // Once per new version, so a copy loaded from some other folder can't loop.
+        chrome.storage.local.get("reloadedFor").then(({ reloadedFor }) => {
+          if (reloadedFor !== m.ext_version) chrome.storage.local.set({ reloadedFor: m.ext_version }).then(() => setTimeout(() => chrome.runtime.reload(), 500));
+        });
+      }
+      refetched = false;
       paired = true;
       setBadge();
       for (const q of queue.splice(0)) ws.send(JSON.stringify(q));
@@ -157,6 +181,8 @@ async function handle(m) {
     case "denied":
       paired = false;
       setBadge();
+      // The saved code is old (a reinstall makes a new one): ask the app once for the current code.
+      if (!refetched) { refetched = true; const t = await token(true); if (t) { try { ws.close(); } catch {} } }
       break;
     case "quiet":
       setQuiet(m.mode);

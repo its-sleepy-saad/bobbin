@@ -70,19 +70,59 @@ async fn install(autostart: bool, desktop: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || do_install(autostart, desktop)).await.map_err(|e| e.to_string())?
 }
 
+/// Browsers on this PC that can run Bobbin's extension.
+fn find_browsers() -> Vec<(&'static str, &'static str, PathBuf)> {
+    let pf = env_path("ProgramFiles");
+    let pf86 = env_path("ProgramFiles(x86)");
+    let local = env_path("LOCALAPPDATA");
+    let list: [(&str, &str, [PathBuf; 3]); 3] = [
+        ("chrome", "Chrome", [pf.join(r"Google\Chrome\Application\chrome.exe"), pf86.join(r"Google\Chrome\Application\chrome.exe"), local.join(r"Google\Chrome\Application\chrome.exe")]),
+        ("edge", "Edge", [pf86.join(r"Microsoft\Edge\Application\msedge.exe"), pf.join(r"Microsoft\Edge\Application\msedge.exe"), local.join(r"Microsoft\Edge\Application\msedge.exe")]),
+        ("brave", "Brave", [pf.join(r"BraveSoftware\Brave-Browser\Application\brave.exe"), pf86.join(r"BraveSoftware\Brave-Browser\Application\brave.exe"), local.join(r"BraveSoftware\Brave-Browser\Application\brave.exe")]),
+    ];
+    list.into_iter().filter_map(|(id, name, paths)| paths.into_iter().find(|p| p.exists()).map(|p| (id, name, p))).collect()
+}
+
 #[tauri::command]
-fn launch(app: tauri::AppHandle, guide: bool) {
+fn browsers() -> Value {
+    json!(find_browsers().into_iter().map(|(id, name, _)| json!({ "id": id, "name": name })).collect::<Vec<_>>())
+}
+
+/// Where the extension lives after install (it ships inside Bobbin's folder and updates with it).
+#[tauri::command]
+fn ext_dir() -> String {
+    install_dir().join("extension").to_string_lossy().to_string()
+}
+
+/// Open a browser straight on its extensions page.
+#[tauri::command]
+fn open_extensions(id: String) -> Result<(), String> {
+    let (_, _, exe) = find_browsers().into_iter().find(|(b, _, _)| *b == id).ok_or("not found")?;
+    let page = if id == "edge" { "edge://extensions" } else { "chrome://extensions" };
+    std::process::Command::new(exe).arg(page).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn show_folder() {
+    let _ = std::process::Command::new("explorer").arg(install_dir().join("extension")).spawn();
+}
+
+/// Start Bobbin (it registers itself with the browsers so the extension connects without a code).
+#[tauri::command]
+fn launch() {
     let exe = if app_exe().exists() { app_exe() } else { install_dir().join("bobbin.exe") };
     let _ = std::process::Command::new(exe).spawn();
-    if guide {
-        let _ = std::process::Command::new("explorer").arg("https://github.com/its-sleepy-saad/bobbin#install").spawn();
-    }
+}
+
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![info, install, launch])
+        .invoke_handler(tauri::generate_handler![info, install, launch, quit, browsers, ext_dir, open_extensions, show_folder])
         .run(tauri::generate_context!())
         .expect("Bobbin Setup failed to start");
 }
