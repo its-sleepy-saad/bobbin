@@ -318,7 +318,7 @@ function wireChips(host, after) {
 let wi = 0;
 function morning() {
   const tasks = S.tasks;
-  const keepY = shown === "morning" ? scrollY : 0;
+  const keepY = shown === "morning" ? app.scrollTop : 0;
   const openGroups = [...app.querySelectorAll("details.grp")].map((d) => d.open);
   app.innerHTML = titlebar() + `<main class="flow plan"><h2 class="disp">Plan today</h2>
     <div id="plist">${tasks.length ? tasks.map((t) => `<div class="ti"><span class="dot" style="--c:${color(t)};border-color:${color(t)}"></span><span class="nm">${esc(t.title)}</span>${t.kind === "anchor" || t.kind === "rest" ? "" : `<button class="tc" data-len="${t.id}">${t.mins} min</button>`}<button class="mainb${t.main ? " on" : ""}" data-main="${t.id}">Main</button><button class="x" data-rm="${t.id}" aria-label="Remove">×</button></div>`).join("") : '<p class="empty">Tap tasks in from below.</p>'}</div>
@@ -328,7 +328,7 @@ function morning() {
     <div style="margin-top:14px">${pb("Start " + esc(tasks[0].title), { id: "go", cls: "wide" })}</div>` : ""}
     <div class="lbl">Add to today</div>${chipsHtml()}</main>`;
   if (openGroups.length) app.querySelectorAll("details.grp").forEach((d, i) => { if (i < openGroups.length) d.open = openGroups[i]; });
-  scrollTo(0, keepY);
+  app.scrollTop = keepY;
   wireTitlebar();
   wireChips(app, refresh);
   app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { await call("remove_task", { id: b.dataset.rm }); snd("soft"); refresh(); });

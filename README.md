@@ -6,7 +6,7 @@ This is the Windows app plus the Chrome/Edge extension. Everything stays on your
 
 ## Install
 
-1. Download `bobbin-windows` from the latest run on the [Actions tab](../../actions) (or from Releases). It holds `Bobbin_1.0.0_x64-setup.exe` and `bobbin-extension.zip`.
+1. Download `bobbin-windows` from the latest run on the [Actions tab](../../actions) (or from Releases). It holds `Bobbin-Setup-1.0.0.exe` and `bobbin-extension.zip`.
 2. Run the setup. It installs just for you, so it never asks for administrator rights. Bobbin starts with Windows and lives in the tray.
 3. Unzip `bobbin-extension.zip`. In Chrome, Edge or Brave, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder. Add it to every browser you use: a browser without it is only seen by its window title.
 4. Onboarding shows a **browser code**. Click the Bobbin extension icon and type it in.
@@ -35,3 +35,7 @@ Pushing to `main` builds the MSI on GitHub Actions. Tagging `v*` also makes a re
 ## Not in this build yet
 
 The embedding model and the local LLM (downloaded after install) come in the next pass. Until then Bobbin judges relatedness by word overlap with your task and its materials.
+
+## Installer
+
+`installer/` is Bobbin Setup: Bobbin's own screens, with Tauri's per-user setup for the app packed inside and run silently. CI builds the app setup first, then builds the installer with `BOBBIN_PAYLOAD` pointing at it.

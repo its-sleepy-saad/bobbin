@@ -373,6 +373,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bobbin-setup"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

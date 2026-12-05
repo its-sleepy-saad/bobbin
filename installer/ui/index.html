@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bobbin Setup</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+</style>
+<style>
+/* VOICE everyday tool, playful but steady, the same as the app
+   IDEA the installer is Bobbin's first nudge: one small window, one clear action per screen
+   PICTURE the installer window on a desktop, live and clickable
+   COLOUR charcoal or cool white ground; periwinkle = plan, coral = actions, apricot = fun and rest
+   TYPE Barlow Condensed caps for titles and numbers, Barlow for reading */
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f6,#161618);--card:light-dark(#fff,#1f1f22);--raise:light-dark(#e9e9f0,#2a2a2e);--ink:light-dark(#1c1c22,#f2f1ee);--sec:light-dark(#5a5a66,#aeada9);--mute:light-dark(#6f6f7a,#8f8e8a);--line:color-mix(in srgb,var(--ink) 10%,transparent);--plan:light-dark(#7f83f1,#8b8ef6);--coral:light-dark(#ee735d,#f2806e);--fun:light-dark(#f3b452,#f5c26b);--on:#1b1b1d;--desk:light-dark(#cfd2e3,#0e1016);--out:cubic-bezier(.32,.72,0,1);--snap:cubic-bezier(.34,1.56,.64,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);overflow:hidden;color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip;user-select:none;transition:background-color .25s ease}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.disp{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;text-transform:uppercase;line-height:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.stage{height:100vh}
+.bar{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:5}
+.seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border-radius:999px;padding:4px;isolation:isolate;box-shadow:0 0 0 1px var(--line)}
+.seg i{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:999px;background:var(--raise);z-index:-1}
+.seg button{border:0;background:none;min-height:34px;padding:0 14px;border-radius:999px;font-weight:500;color:var(--sec);white-space:nowrap;transition:color .2s ease}
+.seg button.on{color:var(--ink)}
+.chipb{border:0;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line);padding:0 16px;min-height:42px;font-weight:500;transition:transform .15s var(--out)}
+.chipb:active{transform:scale(.95)}
+
+/* The installer window */
+.win{width:100vw;height:100vh;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative;transition:background-color .25s ease}
+.tb{height:44px;display:flex;align-items:center;padding:0 14px 0 18px;flex:none}
+.tb .wm{font-size:20px;letter-spacing:.02em}
+.tb .sp{flex:1}
+.wc{display:flex;gap:9px}
+.wc button{width:14px;height:14px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;color:transparent;transition:transform .15s var(--out),color .15s ease}
+.wc:hover button{color:#1b1b1d}
+.wc button:active{transform:scale(.85)}
+.wc svg{width:9px;height:9px}
+.wc .mn{background:var(--fun)}.wc .cl{background:var(--coral)}
+.view{flex:1;position:relative}
+.scr{position:absolute;inset:0;padding:8px 40px 32px;display:flex;flex-direction:column;opacity:0;transform:translateX(24px);pointer-events:none;transition:opacity .22s ease,transform .26s var(--out)}
+.scr.on{opacity:1;transform:none;pointer-events:auto}
+.scr.left{transform:translateX(-24px)}
+.foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+/* Pill buttons with the coloured icon circle */
+.pb{display:inline-flex;align-items:center;gap:12px;height:50px;padding:0 6px 0 22px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px;white-space:nowrap;transition:transform .16s var(--out),filter .18s ease}
+.pb.l{padding:0 22px 0 6px}
+.pb .ic{width:38px;height:38px;border-radius:50%;background:var(--coral);color:#1b1b1d;display:grid;place-items:center;flex:none;transition:transform .25s var(--snap)}
+.pb .ic svg{width:19px;height:19px}
+.pb.plan .ic{background:var(--plan)}
+.pb.ghost{background:var(--raise);color:var(--ink)}.pb.ghost .ic{background:var(--card);color:var(--ink)}
+.pb.noic{padding:0 22px}
+.pb:active{transform:scale(.95);transition-duration:.08s}
+@media (hover:hover){.pb:hover{filter:brightness(1.08)}.pb:hover .ic{transform:translateX(2px)}.pb.l:hover .ic{transform:translateX(-2px)}}
+.txt{border:0;background:none;color:var(--sec);font-weight:500;min-height:44px;padding:0 6px;border-radius:999px;transition:color .15s ease,transform .15s var(--out)}
+.txt:active{transform:scale(.95)}
+@media (hover:hover){.txt:hover{color:var(--ink)}}
+</style>
+
+
+<main class="stage">
+<section class="win" aria-label="Bobbin installer">
+  <header class="tb" data-tauri-drag-region><span class="wm disp" id="wm" data-tauri-drag-region>Bobbin</span><div class="sp" data-tauri-drag-region></div>
+    <div class="wc"><button class="mn" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><button class="cl" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+  </header>
+  <div class="view">
+
+<style>
+/* Welcome */
+.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.mark{width:96px;height:96px;border-radius:26px;background:#1b1b1d;position:relative;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.25);animation:float 4s ease-in-out infinite}
+.mark i{position:absolute;left:18px;right:18px;height:14px;border-radius:7px}
+.mark .a{top:22px;background:var(--plan)}
+.mark .b{top:44px;right:38px;background:#f2f1ee}
+.mark .c{top:66px;width:30px;left:18px;right:auto;background:var(--coral)}
+@keyframes float{50%{transform:translateY(-4px)}}
+.hero h1{font-size:64px;margin:0;letter-spacing:.02em}
+.ver{font-size:14px;color:var(--mute)}
+</style>
+<div class="scr on" id="s-welcome">
+  <div class="hero"><div class="mark" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></div><h1 class="disp">Bobbin</h1><span class="ver" id="ver">Version 1.0</span></div>
+  <div class="foot"><button class="txt" id="toOpts">Options</button><button class="pb" id="install"><span class="lb">Install</span><span class="ic" data-i="right"></span></button></div>
+</div>
+
+<style>
+/* Options */
+.scr h2{font-size:38px;margin:4px 0 18px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.opt b{font-weight:500}
+.opt small{display:block;color:var(--sec);font-size:14px}
+.tg{position:relative;width:52px;height:30px;border-radius:999px;border:0;background:var(--raise);padding:0;flex:none;transition:background-color .2s ease}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .26s var(--snap)}
+.tg[aria-checked=true]{background:var(--plan)}
+.tg[aria-checked=true]::after{transform:translateX(22px)}
+.tg:active::after{width:28px}
+.tg[aria-checked=true]:active::after{transform:translateX(18px)}
+.path{font-size:14px;color:var(--sec);background:var(--raise);border-radius:10px;padding:6px 10px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+<div class="scr" id="s-opts">
+  <h2 class="disp">Options</h2>
+  <div class="opt"><b>Start with Windows</b><button class="tg" id="optAuto" role="switch" aria-checked="true" aria-label="Start with Windows"></button></div>
+  <div class="opt"><b>Desktop shortcut</b><button class="tg" id="optDesk" role="switch" aria-checked="false" aria-label="Desktop shortcut"></button></div>
+  <div class="opt"><b>Install to</b><span class="path" id="path"></span></div>
+  <div class="foot"><button class="pb ghost l" id="optBack"><span class="ic" data-i="left"></span><span class="lb">Back</span></button><button class="pb" id="install2"><span class="lb">Install</span><span class="ic" data-i="right"></span></button></div>
+</div>
+
+<style>
+/* Installing: big number, a bar that never looks still */
+.prog{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.pct{font-size:120px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.pct small{font-size:48px;color:var(--mute);margin-left:4px}
+.track{height:18px;border-radius:999px;background:var(--raise);overflow:hidden;position:relative}
+.fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:999px;background:var(--plan);overflow:hidden;transition:width .4s linear}
+.fill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45) 50%,transparent);transform:translateX(-100%);animation:sweep 1.6s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes sweep{to{transform:translateX(100%)}}
+.step{display:flex;justify-content:space-between;color:var(--sec);font-size:15px}
+.step b{color:var(--ink);font-weight:500}
+</style>
+<div class="scr" id="s-prog">
+  <div class="prog"><div class="pct disp"><span id="pctN">0</span><small>%</small></div><div class="track"><div class="fill" id="fill"></div></div><div class="step"><b id="stepT">Copying files</b><span id="stepN">1 of 4</span></div></div>
+</div>
+
+<style>
+/* Done */
+.done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+.vb{width:96px;height:96px;border-radius:50%;background:var(--plan);display:grid;place-items:center;transform:scale(0);transition:transform .45s var(--snap)}
+.vb svg{width:62px;height:62px}
+.on .vb{transform:scale(1)}
+.done h2{margin:0;font-size:46px}
+.extl{display:flex;align-items:center;gap:10px;color:var(--sec);font-size:15px;cursor:pointer}
+.box{width:22px;height:22px;border-radius:7px;border:2px solid var(--mute);display:grid;place-items:center;transition:background-color .18s ease,border-color .18s ease,transform .15s var(--out)}
+.box svg{width:14px;height:14px;opacity:0;transform:scale(.6);transition:opacity .15s ease,transform .2s var(--snap)}
+.extl[aria-checked=true] .box{background:var(--plan);border-color:var(--plan)}
+.extl[aria-checked=true] .box svg{opacity:1;transform:none}
+.extl:active .box{transform:scale(.9)}
+.sprk{position:fixed;z-index:100;pointer-events:none;border-radius:2px}
+</style>
+<div class="scr" id="s-done">
+  <div class="done"><div class="vb" aria-hidden="true"></div><h2 class="disp">Bobbin is ready</h2>
+    <div class="extl" role="checkbox" aria-checked="true" tabindex="0" id="ext"><span class="box"></span>Show me how to add the browser extension</div></div>
+  <div class="foot"><span></span><button class="pb plan" id="launch"><span class="lb">Launch Bobbin</span><span class="ic" data-i="right"></span></button></div>
+</div>
+
+<div class="scr" id="s-bye"><div class="done"><h2 class="disp" style="font-size:38px">Opening Bobbin</h2></div></div>
+<div class="scr" id="s-err"><div class="done"><h2 class="disp" style="font-size:40px">That didn't work</h2><p id="errT" style="margin:0;color:var(--sec);max-width:440px"></p></div>
+  <div class="foot"><span></span><button class="pb" id="retry"><span class="lb">Try again</span><span class="ic" data-i="right"></span></button></div></div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const svg = (d, w = 2.2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = { right: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'), left: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'), check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 3) };
+document.querySelectorAll("[data-i]").forEach((e) => (e.innerHTML = ICON[e.dataset.i]));
+document.querySelectorAll(".box").forEach((b) => (b.innerHTML = ICON.check.replace('stroke="currentColor"', 'stroke="#1b1b1d"')));
+const VICTORY = '<svg viewBox="0 0 24 24"><g fill="#1b1b1d"><rect x="7.4" y=".6" width="3.2" height="13.4" rx="1.6" transform="rotate(-21 9 13)"/><rect x="13.4" y=".6" width="3.2" height="13.4" rx="1.6" transform="rotate(21 15 13)"/><rect x="5.8" y="12" width="12.4" height="10" rx="4"/></g><path d="M9.4 15.6h5.6M9.4 18.4h5.6M5.8 16.4c1.6.2 3 1.1 3.8 2.6" stroke="var(--plan)" stroke-width="1.3" stroke-linecap="round" fill="none"/></svg>';
+document.querySelector(".vb").innerHTML = VICTORY;
+
+// Sounds, the same family as the app
+let ac = null;
+const warm = () => { try { ac = ac || new AudioContext(); if (ac.state === "suspended") ac.resume(); } catch {} };
+addEventListener("pointerdown", warm, { capture: true });
+function snd(kind) {
+  try {
+    warm(); const t = ac.currentTime;
+    const tone = (f1, f2, d, v, type = "sine", dl = 0) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f1, t + dl); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dl + d); g.gain.setValueAtTime(0, t + dl); g.gain.linearRampToValueAtTime(v, t + dl + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dl + d); o.connect(g).connect(ac.destination); o.start(t + dl); o.stop(t + dl + d + .03); };
+    const sw = (f1, f2, d, v, dl = 0) => { const n = ac.createBuffer(1, (ac.sampleRate * d) | 0, ac.sampleRate), c = n.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = n; bp.type = "bandpass"; bp.Q.value = 1.2; bp.frequency.setValueAtTime(f1, t + dl); bp.frequency.exponentialRampToValueAtTime(f2, t + dl + d); g.gain.setValueAtTime(0, t + dl); g.gain.linearRampToValueAtTime(v, t + dl + d * .3); g.gain.exponentialRampToValueAtTime(.0001, t + dl + d); s.connect(bp).connect(g).connect(ac.destination); s.start(t + dl); s.stop(t + dl + d); };
+    ({
+      tap: () => tone(720, 540, .05, .04),
+      snap: () => { tone(520, 780, .06, .045, "triangle"); tone(1040, null, .03, .015, "sine", .05); },
+      tick: () => tone(1400, 1100, .02, .02, "triangle"),
+      open: () => sw(500, 1600, .18, .05),
+      close: () => sw(1500, 450, .16, .04),
+      chime: () => { tone(660, null, .35, .05); tone(990, null, .4, .04, "sine", .08); },
+      done: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, null, .22, .055, "triangle", i * .06)); tone(2093, null, .35, .02, "sine", .24); tone(1568, null, .4, .03, "sine", .26); sw(2000, 5000, .25, .02, .2); },
+    })[kind]();
+  } catch {}
+}
+
+function burst(el) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, cs = getComputedStyle(document.body), cols = ["--plan", "--coral", "--fun"];
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement("i"), w = 4 + Math.random() * 4, h = Math.random() < .5 ? w : w * 2.2;
+    p.className = "sprk";
+    p.style.cssText = `left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;background:${cs.getPropertyValue(cols[i % 3]).trim()};border-radius:${Math.random() < .4 ? "50%" : "2px"}`;
+    document.body.appendChild(p);
+    const a = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.4, d = 60 + Math.random() * 100, dx = Math.cos(a) * d, dy = Math.sin(a) * d, rot = (Math.random() - .5) * 720;
+    p.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: `translate(${dx}px,${dy}px) rotate(${rot / 2}deg)`, opacity: 1, offset: .45 }, { transform: `translate(${dx * 1.15}px,${dy + 80}px) rotate(${rot}deg)`, opacity: 0 }], { duration: 800 + Math.random() * 300, easing: "cubic-bezier(.2,.8,.3,1)" }).onfinish = () => p.remove();
+  }
+}
+
+// Screens slide forward and back
+let cur = "welcome";
+const order = ["welcome", "opts", "prog", "done", "bye", "err"];
+const T = window.__TAURI__;
+const invoke = (c, a) => T ? T.core.invoke(c, a) : Promise.resolve(c === "info" ? { version: "1.0.0", dir: "C:\\Users\\you\\AppData\\Local\\Bobbin" } : null);
+invoke("info").then((i) => { $("ver").textContent = "Version " + i.version.replace(/\.0$/, ""); $("path").textContent = i.dir; });
+function go(to) {
+  const a = $("s-" + cur), b = $("s-" + to), fwd = order.indexOf(to) > order.indexOf(cur);
+  b.classList.toggle("left", !fwd); void b.offsetWidth;
+  a.classList.remove("on"); a.classList.toggle("left", fwd);
+  b.classList.remove("left"); b.classList.add("on");
+  cur = to;
+}
+
+$("toOpts").onclick = () => { snd("open"); go("opts"); };
+$("optBack").onclick = () => { snd("tap"); go("welcome"); };
+document.querySelectorAll(".tg").forEach((t) => (t.onclick = () => { const on = t.getAttribute("aria-checked") !== "true"; t.setAttribute("aria-checked", on); snd(on ? "snap" : "tap"); }));
+const ext = $("ext");
+const flip = () => { const on = ext.getAttribute("aria-checked") !== "true"; ext.setAttribute("aria-checked", on); snd(on ? "snap" : "tap"); };
+ext.onclick = flip; ext.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
+
+// Installing: steady progress, a light sweeping across it, soft ticks as steps finish
+const STEPS = ["Copying files", "Setting up the browser link", "Adding Bobbin to Start", "Finishing"];
+let timer = 0;
+function install() {
+  snd("chime"); go("prog");
+  let p = 0, step = 0, finished = false;
+  $("fill").style.width = "0%"; $("pctN").textContent = "0"; $("stepT").textContent = STEPS[0]; $("stepN").textContent = "1 of 4";
+  clearInterval(timer);
+  const show = () => {
+    $("fill").style.width = p + "%";
+    $("pctN").textContent = Math.floor(p);
+    const s = Math.min(3, Math.floor(p / 25));
+    if (s !== step) { step = s; $("stepT").textContent = STEPS[s]; $("stepN").textContent = `${s + 1} of 4`; snd("tick"); }
+  };
+  // Creeps toward 92% while the setup works, then runs to 100 when it's really done.
+  timer = setInterval(() => {
+    p = finished ? Math.min(100, p + 6) : p + (92 - p) * 0.045;
+    show();
+    if (finished && p >= 100) { clearInterval(timer); setTimeout(finish, 350); }
+  }, 120);
+  const auto = $("optAuto").getAttribute("aria-checked") === "true", desk = $("optDesk").getAttribute("aria-checked") === "true";
+  invoke("install", { autostart: auto, desktop: desk }).then(() => { finished = true; }).catch((e) => {
+    clearInterval(timer); $("errT").textContent = String(e); snd("close"); go("err");
+  });
+}
+function finish() {
+  go("done");
+  setTimeout(() => { burst(document.querySelector("#s-done .vb")); snd("done"); }, 260);
+}
+$("install").onclick = install;
+$("install2").onclick = install;
+$("launch").onclick = (e) => { burst(e.currentTarget); snd("chime"); setTimeout(() => go("bye"), 300); setTimeout(() => invoke("launch", { guide: ext.getAttribute("aria-checked") === "true" }), 900); };
+$("retry").onclick = install;
+const W = T ? T.window.getCurrentWindow() : null;
+document.querySelector(".wc .cl").onclick = () => { snd("close"); setTimeout(() => W && W.close(), 150); };
+document.querySelector(".wc .mn").onclick = () => { snd("tap"); W && W.minimize(); };
+
+}
+</script>
+</body>
+</html>

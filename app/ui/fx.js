@@ -126,3 +126,19 @@ export function setTheme(v) {
 export function savedTheme() {
   try { return localStorage.getItem("bobbin.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch { return "dark"; }
 }
+
+// Scroll bars show while something scrolls, then fade a second after it stops.
+const sbTimers = new WeakMap();
+addEventListener("scroll", (e) => {
+  const el = e.target === document ? document.documentElement : e.target;
+  if (!el.classList) return;
+  el.classList.add("sb-on");
+  clearTimeout(sbTimers.get(el));
+  sbTimers.set(el, setTimeout(() => el.classList.remove("sb-on"), 1000));
+}, { capture: true, passive: true });
+// Pointing at the right edge of the window shows the page's bar too.
+addEventListener("mousemove", (e) => {
+  const h = document.getElementById("app");
+  const near = h && e.clientX > innerWidth - 22 && h.scrollHeight > h.clientHeight;
+  if (near) { h.classList.add("sb-on"); clearTimeout(sbTimers.get(h)); sbTimers.set(h, setTimeout(() => h.classList.remove("sb-on"), 1000)); }
+}, { passive: true });

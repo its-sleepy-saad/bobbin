@@ -32,9 +32,19 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Build the MSI
+      - name: Build the app setup
         working-directory: app
         run: npx tauri build
+
+      - name: Build Bobbin Setup around it
+        shell: pwsh
+        run: |
+          $payload = (Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1).FullName
+          $env:BOBBIN_PAYLOAD = $payload
+          cargo build --release -p bobbin-setup --features custom-protocol
+          $ver = (Get-Content app/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/bobbin-setup.exe "out/Bobbin-Setup-$ver.exe"
 
       - name: Pack the extension
         shell: pwsh
@@ -44,7 +54,7 @@ jobs:
         with:
           name: bobbin-windows
           path: |
-            target/release/bundle/nsis/*.exe
+            out/Bobbin-Setup-*.exe
             bobbin-extension.zip
 
       - name: Release
@@ -52,5 +62,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            target/release/bundle/nsis/*.exe
+            out/Bobbin-Setup-*.exe
             bobbin-extension.zip

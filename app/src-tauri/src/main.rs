@@ -239,7 +239,8 @@ const PICK_SCRIPT: &str = r##"
     if (!document.body || document.getElementById("bobbin-x")) return;
     const st = document.createElement("style");
     st.textContent = "#bobbin-x{position:fixed;top:10px;right:10px;z-index:2147483647;width:30px;height:30px;border-radius:50%;border:0;background:#f2806e;color:#1b1b1d;font:600 16px/30px system-ui;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s}#bobbin-x:active{transform:scale(.88)}" +
-      "ytd-mini-guide-renderer,#guide,tp-yt-app-drawer,#voice-search-button,ytd-masthead #end{display:none!important}ytd-page-manager{margin-left:0!important}";
+      "ytd-mini-guide-renderer,#guide,tp-yt-app-drawer,#voice-search-button,ytd-masthead #end{display:none!important}ytd-page-manager{margin-left:0!important}" +
+      "::-webkit-scrollbar{width:12px;height:12px;background:transparent}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background-color:rgba(128,128,140,.45);border-radius:999px;border:3px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:active{background-color:#8b8ef6}";
     document.head.appendChild(st);
     const b = document.createElement("button"); b.id = "bobbin-x"; b.textContent = "\u00d7"; b.title = "Close"; b.onclick = close;
     document.body.appendChild(b);
@@ -367,8 +368,19 @@ fn main() {
             app.manage(pending);
             app.manage(svc.clone());
 
-            // Start with Windows, once.
-            let _ = app.autolaunch().enable();
+            // Start with Windows unless the installer's switch said no. The installer leaves its choice in a file.
+            let choice = dir.join("installer.json");
+            if let Ok(t) = std::fs::read_to_string(&choice) {
+                if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                    svc.db.lock().unwrap().set("autostart", if v["autostart"].as_bool() == Some(false) { "false" } else { "true" });
+                }
+                let _ = std::fs::remove_file(&choice);
+            }
+            if svc.db.lock().unwrap().get("autostart").as_deref() == Some("false") {
+                let _ = app.autolaunch().disable();
+            } else {
+                let _ = app.autolaunch().enable();
+            }
 
             // Tray
             let open = MenuItem::with_id(app, "open", "Open Bobbin", true, None::<&str>)?;
