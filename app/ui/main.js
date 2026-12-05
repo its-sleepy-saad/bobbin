@@ -262,7 +262,14 @@ function openSettings() {
     <div class="sect"><small>Step in after drifting for</small>${focusChips("sdrift", drift, DRIFT)}<div class="learn">Learned so far: ${md < 60 ? md + " sec" : Math.floor(md / 60) + " min" + (md % 60 ? " " + (md % 60) + " sec" : "")}.</div></div>
     <div class="sect"><small>Sleep</small>${dialHtml()}</div>
     ${areas.length ? `<div class="sect"><small>Short names</small>${areas.map((a) => `<label class="short"><span>${esc(a)}</span><input data-a="${esc(a)}" value="${esc(S.settings.shorts?.[a] || "")}" placeholder="${esc(shortName(a))}" maxlength="10"></label>`).join("")}</div>` : ""}
+    <div class="sect"><small>Bobbin</small><div class="row" style="justify-content:space-between"><span id="sver">Version</span>${pb("Check for updates", { tone: "plan", icon: "right", id: "supd", cls: "sm" })}</div></div>
     <div class="sect" style="border:0"><div class="row">${pb("Pause for an hour", { tone: "fun", icon: "play", id: "spause", cls: "sm" })}</div></div>`;
+  call("app_version").then((v) => { if ($("sver")) $("sver").textContent = "Version " + String(v).replace(/\.0$/, ""); });
+  $("supd").onclick = async () => {
+    const b = $("supd"); b.querySelector(".lb").textContent = "Checking"; snd("tap");
+    try { const r = await call("check_update"); if (!r.version) showToast("You have the newest Bobbin"); } catch { showToast("Couldn't check for updates"); }
+    b.querySelector(".lb").textContent = "Check for updates";
+  };
   seg($("stheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
   seg($("ssound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
   wireCode("scode");
@@ -582,6 +589,24 @@ let claimTask = null;
 on("claim", (m) => { claimTask = m.task; $("claimT").textContent = m.title + " done"; $("claimS").textContent = m.detail; claimEl.classList.add("show"); snd("open"); });
 $("claimYes").onclick = async (e) => { burst(e.currentTarget); snd("done"); const xp = await call("claim", { task: claimTask }); if (xp) gain(xp); setTimeout(() => claimEl.classList.remove("show"), 420); refresh(); };
 $("claimNo").onclick = () => { claimEl.classList.remove("show"); snd("close"); };
+
+// ---------- Updates ----------
+const upd = document.createElement("div");
+upd.className = "claim upd";
+upd.innerHTML = `<div><b class="disp" id="updT"></b></div>${pb("Later", { tone: "ghost", icon: "", id: "updNo", cls: "sm" })}${pb("Update", { id: "updYes", cls: "sm" })}`;
+document.body.appendChild(upd);
+on("update", (v) => {
+  if (upd.classList.contains("show")) return;
+  $("updT").textContent = `Bobbin ${String(v.version).replace(/\.0$/, "")} is ready`;
+  upd.classList.add("show"); snd("chime");
+});
+on("update_progress", (p) => { const l = $("updYes").querySelector(".lb"); if (l) l.textContent = p + "%"; });
+$("updNo").onclick = () => { upd.classList.remove("show"); snd("close"); };
+$("updYes").onclick = async (e) => {
+  burst(e.currentTarget); snd("done");
+  $("updYes").querySelector(".lb").textContent = "0%"; $("updYes").disabled = true;
+  try { await call("install_update"); } catch (err) { showToast("Update failed: " + err); $("updYes").disabled = false; $("updYes").querySelector(".lb").textContent = "Update"; }
+};
 
 // ---------- Router ----------
 function draw(screen) {

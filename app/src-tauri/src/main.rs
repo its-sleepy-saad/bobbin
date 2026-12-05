@@ -10,6 +10,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_updater::UpdaterExt;
 
 type Svc<'a> = State<'a, Arc<Service>>;
 type Pending = Arc<Mutex<Option<Value>>>;
@@ -348,6 +349,46 @@ async fn open_picker(app: AppHandle, url: String, task: String, x: f64, y: f64) 
     Ok(())
 }
 
+/// Look for a newer Bobbin on GitHub Releases. Tells the screens if there is one.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Value, String> {
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let v = match up {
+        Some(u) => json!({ "version": u.version, "current": u.current_version, "notes": u.body }),
+        None => json!({ "current": app.package_info().version.to_string() }),
+    };
+    if v.get("version").is_some() {
+        let _ = app.emit("update", v.clone());
+    }
+    Ok(v)
+}
+
+/// Download, check the signature, install quietly, restart.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let Some(u) = up else { return Ok(()) };
+    let h = app.clone();
+    let mut got = 0usize;
+    u.download_and_install(
+        move |chunk, total| {
+            got += chunk;
+            if let Some(t) = total {
+                let _ = h.emit("update_progress", (got as f64 / t as f64 * 100.0).round());
+            }
+        },
+        || {},
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
     show_main(&app);
@@ -368,6 +409,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let dir = app.path().app_data_dir()?;
@@ -422,6 +464,16 @@ fn main() {
             }
             tray.build(app)?;
 
+            // Look for updates a minute after start, then every 6 hours.
+            let uh = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio_sleep(60).await;
+                loop {
+                    let _ = check_update(uh.clone()).await;
+                    tokio_sleep(6 * 3600).await;
+                }
+            });
+
             // Browser bridge, window watcher and the minute tick.
             ws::start(svc.clone());
 
@@ -440,8 +492,17 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             state, onboard, add_task, remove_task, set_done, claim, set_main, set_mins, start_task, attach, set_energy,
             free_day, same_as_yesterday, new_day, sort, pause, end_quiet, search, open_url, respond, hide_card,
-            card_ready, fit_card, show_main_window, configure, end_day, open_picker
+            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version
         ])
         .run(tauri::generate_context!())
         .expect("Bobbin failed to start");
+}
+
+async fn tokio_sleep(secs: u64) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+        let _ = tx.send(());
+    });
+    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
 }

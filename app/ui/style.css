@@ -373,3 +373,8 @@ details.grp .chips{padding-bottom:14px}
 html,body{overflow:hidden}
 #app{height:100vh;overflow-y:auto;overflow-x:clip}
 #app>.tb{position:sticky;top:0;z-index:20;background:var(--bg)}
+
+/* "Bobbin 1.3 is ready" sits bottom-left so it never covers a claim */
+.claim.upd{left:24px;transform:translateY(160%);width:auto;max-width:520px}
+.claim.upd.show{transform:none}
+.claim.upd b{font-size:22px}

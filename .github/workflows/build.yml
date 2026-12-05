@@ -10,6 +10,8 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     permissions:
       contents: write
     steps:
@@ -34,7 +36,18 @@ jobs:
 
       - name: Build the app setup
         working-directory: app
-        run: npx tauri build
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          # With the signing key, also make the signed update files the app's updater checks.
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            Set-Content updater.conf.json '{"bundle":{"createUpdaterArtifacts":true}}'
+            npx tauri build --config updater.conf.json
+          } else {
+            npx tauri build
+          }
 
       - name: Build Bobbin Setup around it
         shell: pwsh
@@ -45,6 +58,7 @@ jobs:
           $ver = (Get-Content app/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item target/release/bobbin-setup.exe "out/Bobbin-Setup-$ver.exe"
+          Copy-Item target/release/bobbin-setup.exe "out/Bobbin-Setup.exe"
 
       - name: Pack the extension
         shell: pwsh
@@ -57,10 +71,24 @@ jobs:
             out/Bobbin-Setup-*.exe
             bobbin-extension.zip
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            out/Bobbin-Setup-*.exe
-            bobbin-extension.zip
+      - name: Release this version
+        if: github.ref == 'refs/heads/main' && env.HAS_KEY == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # One release per version: bumping the version in tauri.conf.json ships it to everyone.
+          $ver = (Get-Content app/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          gh release view "v$ver" 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host "v$ver is already released"; exit 0 }
+          $setup = "target/release/bundle/nsis/Bobbin_${ver}_x64-setup.exe"
+          $sig = Get-Content "$setup.sig" -Raw
+          $repo = "${{ github.repository }}"
+          $latest = @{
+            version = $ver
+            notes = "Bobbin $ver"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = $sig.Trim(); url = "https://github.com/$repo/releases/download/v$ver/Bobbin_${ver}_x64-setup.exe" } }
+          }
+          $latest | ConvertTo-Json -Depth 5 | Set-Content latest.json
+          gh release create "v$ver" "out/Bobbin-Setup-$ver.exe" "out/Bobbin-Setup.exe" $setup latest.json bobbin-extension.zip --title "Bobbin $ver" --notes "Download Bobbin-Setup.exe to install. Bobbin updates itself after that."

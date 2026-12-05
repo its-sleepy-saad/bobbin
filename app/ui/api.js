@@ -60,6 +60,8 @@ async function mock(cmd, a) {
     case "attach": { const t = M.tasks.find((x) => x.id === a.id); if (t) t.resources.push(a.resource); break; }
     case "configure": Object.assign(M.profile, a.values.attention ? { attention: a.values.attention } : {}, a.values.max_drift ? { max_drift: a.values.max_drift } : {}); if (a.values.shorts) M.settings.shorts = { ...(M.settings.shorts || {}), ...a.values.shorts }; break;
     case "end_day": M.screen = "evening"; break;
+    case "app_version": return "1.2.0";
+    case "check_update": setTimeout(() => mockListeners.update && mockListeners.update({ version: "1.3.0" }), 400); return { current: "1.2.0" };
     case "open_picker": {
       const { openMockPicker } = await import("./mockpicker.js");
       openMockPicker({ url: a.url, anchor: window.__pickAnchor, onPick: (title) => {
