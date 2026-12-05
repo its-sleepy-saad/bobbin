@@ -233,6 +233,41 @@ details.grp .chips{padding-bottom:14px}
 .nc .row{justify-content:flex-end}
 .nc .vb{--c:var(--plan);width:44px;height:44px;border-radius:50%;background:var(--plan);display:grid;place-items:center;flex:none}
 .nc .vb svg{width:26px;height:26px}
+/* Off course: the timer keeps running and the card glows red */
+.nc.hot{background:color-mix(in srgb,var(--drift) 11%,var(--card));box-shadow:0 0 0 1.5px color-mix(in srgb,var(--drift) 55%,transparent),0 6px 16px color-mix(in srgb,var(--drift) 28%,transparent);animation:hot 1.6s var(--io) infinite}
+@keyframes hot{50%{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--drift) 85%,transparent),0 6px 18px color-mix(in srgb,var(--drift) 42%,transparent)}}
+.nc .clock i{align-self:center;flex:none;width:10px;height:10px;border-radius:50%;background:var(--drift);animation:rec 1s steps(2) infinite}
+@keyframes rec{50%{opacity:.25}}
+.nc .clock{display:flex;align-items:baseline;gap:10px;margin:0 0 14px}
+.nc .clock b{font:700 64px/0.95 "Barlow Condensed",sans-serif;color:var(--drift);letter-spacing:.01em;font-variant-numeric:tabular-nums;display:inline-block}
+.nc .clock b.t{animation:tk .26s var(--out)}
+@keyframes tk{from{transform:scale(1.04)}}
+.nc .clock span{font:700 24px "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--ink);opacity:.85}
+/* Which material */
+.nc .mats{display:flex;flex-direction:column;gap:6px;margin:10px 0 12px;max-height:300px;overflow:auto}
+.mat{display:flex;align-items:center;gap:12px;border:0;border-radius:14px;background:var(--raise);color:var(--ink);padding:10px 8px 10px 12px;font:inherit;text-align:left;cursor:pointer;transition:transform .15s var(--out),background-color .2s}
+.mat:active{transform:scale(.97)}
+@media (hover:hover){.mat:hover{background:color-mix(in srgb,var(--plan) 16%,var(--raise))}}
+.mat .k{font:600 11px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1b1b1d;background:var(--plan);border-radius:999px;padding:2px 8px;flex:none}
+.mat .k.Video{background:var(--coral)}.mat .k.PDF{background:var(--fun)}
+.mat .n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.mat .n span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.mat .n small{color:var(--sec);font-size:13px}
+.mat .go{width:32px;height:32px;border-radius:50%;background:var(--coral);color:#1b1b1d;display:grid;place-items:center;flex:none}
+.mat .go svg{width:16px;height:16px}
+.mat .x{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--mute);font-size:18px;cursor:pointer;flex:none}
+.mat .x:hover{color:var(--drift)}
+/* Materials already added (dashboard) */
+.added{margin:0 0 10px}
+.added>button{border:0;background:transparent;color:var(--sec);font:600 13px Barlow,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:6px}
+.added>button svg{width:14px;height:14px;transition:transform .22s var(--out)}
+.added.open>button svg{transform:rotate(180deg)}
+.added .list{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s var(--out)}
+.added.open .list{grid-template-rows:1fr}
+.added .list>div{overflow:hidden;display:flex;flex-direction:column;gap:6px}
+.added.open .list>div{padding-top:6px}
+.added .mat{cursor:default;background:var(--raise)!important}
+.mat .k{min-width:44px;text-align:center}
 
 
 /* Title bar: no frame, blends into the app; window buttons on the right in our colours. */
@@ -355,7 +390,7 @@ details.grp .chips{padding-bottom:14px}
 .snake svg{width:100%;display:block;overflow:visible}
 .sk{fill:none;stroke-linecap:round;stroke-width:7}
 .sk.track{stroke:var(--raise)}
-.sk.on{stroke:var(--plan)}.sk.drift{stroke:var(--drift)}.sk.fun{stroke:var(--fun)}
+.sk.free{stroke:color-mix(in srgb,var(--ink) 22%,transparent)}.sk.on{stroke:var(--plan)}.sk.drift{stroke:var(--drift)}.sk.fun{stroke:var(--fun)}
 .cb{fill:var(--ink);stroke:var(--card);stroke-width:2}
 .tip{fill:var(--ink);stroke:var(--card);stroke-width:2.5}
 .tip-ring{fill:none;stroke:var(--ink);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ring 1.6s var(--out) infinite}

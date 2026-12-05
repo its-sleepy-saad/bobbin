@@ -304,3 +304,32 @@ fn unanswered_nudge_expires() {
     assert!(again);
     assert_eq!(e.profile.max_drift_s, 90); // ignoring teaches nothing
 }
+
+#[test]
+fn day_line_keeps_moving_in_other_apps() {
+    let mut e = engine();
+    let excel = Activity { source: "window".into(), exe: "EXCEL.EXE".into(), title: "Budget.xlsx - Excel".into(), ..Default::default() };
+    for k in 1..=5 {
+        e.tick(DAY + k, 600, &excel, &[], &WordOverlap);
+    }
+    let last = e.segments.last().unwrap();
+    assert_eq!(last.t1, DAY + 6);
+}
+
+#[test]
+fn off_course_nudge_counts_up_and_picked_material_comes_first() {
+    let mut e = engine15();
+    let mut found = None;
+    for k in 1..=8 {
+        for a in e.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 4.0, topic: "memes".into() }], &WordOverlap) {
+            if let Action::Nudge(n) = a { found = Some(n) }
+        }
+    }
+    let n = found.unwrap();
+    assert!(n.off_secs >= 90 && n.title.ends_with("off course") && n.body.is_empty());
+    e.attach("chem", Resource::Pdf { path: "C:/notes.pdf".into(), title: "Notes".into(), page: 3 });
+    assert!(matches!(e.pick_resource("chem", 1), Some(Resource::Pdf { .. })));
+    assert!(matches!(e.task("chem").unwrap().resources[0], Resource::Pdf { .. }));
+    e.remove_resource("chem", 0);
+    assert_eq!(e.task("chem").unwrap().resources.len(), 1);
+}

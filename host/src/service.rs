@@ -47,6 +47,8 @@ pub struct Hub {
     pub card_in_browser: bool,
     /// A nudge sent to the browser and not yet confirmed on screen: (id, when).
     pub awaiting: Option<(String, std::time::Instant)>,
+    /// The window that was in front when Bobbin's own card showed a nudge; minimised on Switch.
+    pub drift_win: isize,
 }
 
 pub struct Service {
@@ -311,6 +313,7 @@ impl Service {
                 if in_browser {
                     self.to_ext(json!({ "type": "nudge", "nudge": n }));
                 } else {
+                    self.note_drift_window();
                     self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
                 }
             }
@@ -366,7 +369,15 @@ impl Service {
             }
             "ask_answer" => {
                 let o = self.engine.lock().unwrap().answer_ask(m["task"].as_str().unwrap_or(""), m["item"].as_str().unwrap_or(""), m["yes"].as_bool().unwrap_or(false), now);
-                if o.close_tab {
+                let many = self.engine.lock().unwrap().task(m["task"].as_str().unwrap_or("")).map_or(false, |t| t.resources.len() > 1);
+                if o.close_tab && many {
+                    // More than one material: close the drift tab, then ask which one.
+                    self.to_ext(json!({ "type": "switch_back", "resource": Value::Null }));
+                    if let Some(r) = o.open.clone() {
+                        self.switch_to(m["task"].as_str().unwrap_or(""), r);
+                    }
+                    self.db.lock().unwrap().nudge(now, "ask", "AskNo", "primary", m["task"].as_str().unwrap_or(""));
+                } else if o.close_tab {
                     // "No, switch": the extension opens the material (already waiting in the background) and closes this tab.
                     let browser_res = matches!(o.open, Some(Resource::Video { .. } | Resource::Web { .. }));
                     self.to_ext(json!({ "type": "switch_back", "resource": if browser_res { json!(o.open) } else { Value::Null } }));
@@ -398,6 +409,7 @@ impl Service {
                 self.hub.lock().unwrap().awaiting = None;
                 // The browser couldn't show it (a chrome:// page, for example): use Bobbin's own card.
                 if let Some(n) = self.engine.lock().unwrap().open_nudge.clone() {
+                    self.note_drift_window();
                     self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
                 }
             }
@@ -416,23 +428,103 @@ impl Service {
             (o, n.as_ref().map(|n| format!("{:?}", n.kind)).unwrap_or_default(), n.and_then(|n| n.task).unwrap_or_default())
         };
         self.db.lock().unwrap().nudge(now, id, &kind, if choice == Choice::Primary { "primary" } else { "secondary" }, &task);
-        if let Some(r) = &o.open {
-            self.open(r);
-        }
         if o.drop_preload {
             self.to_ext(json!({ "type": "drop_preload" }));
         }
+        win::allow_foreground();
+        let asking = match &o.open {
+            Some(r) => self.switch_to(o.task.as_deref().unwrap_or(&task), r.clone()),
+            None => false,
+        };
         if o.rewind > 0 {
             self.to_ext(json!({ "type": "rewind", "secs": o.rewind }));
         }
         if o.pause {
             self.to_ext(json!({ "type": "pause" }));
         }
-        self.ui.hide_card();
+        if !asking {
+            self.ui.hide_card();
+        }
         self.to_ext(json!({ "type": "close" }));
         self.save();
         self.push_state();
-        json!({ "xp": o.xp })
+        json!({ "xp": o.xp, "materials": asking })
+    }
+
+    fn note_drift_window(&self) {
+        let h = win::foreground_hwnd();
+        self.hub.lock().unwrap().drift_win = h;
+    }
+
+    /// Minimise the window the user drifted into. Browsers stay (their tab is handled by the extension), and so does Bobbin.
+    fn leave_drift(&self) {
+        let h = std::mem::take(&mut self.hub.lock().unwrap().drift_win);
+        let exe = win::exe_of(h);
+        if h != 0 && !exe.is_empty() && !win::is_browser(&exe) && !exe.eq_ignore_ascii_case("bobbin.exe") {
+            win::minimize(h);
+        }
+    }
+
+    /// Open a resume point and make sure it ends up in front, even when the user was in another program.
+    fn come_forward(&self, r: &Resource) {
+        let h = std::mem::take(&mut self.hub.lock().unwrap().drift_win);
+        win::allow_foreground();
+        self.open(r);
+        let in_browser = match r {
+            Resource::Video { .. } | Resource::Web { .. } => true,
+            Resource::Pdf { path, .. } => path.starts_with("http"),
+            _ => false,
+        };
+        let exe = win::exe_of(h);
+        std::thread::spawn(move || {
+            // Give the browser a moment to open the tab, then clear the way and bring it forward.
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            if h != 0 && !exe.is_empty() && !win::is_browser(&exe) && !exe.eq_ignore_ascii_case("bobbin.exe") {
+                win::minimize(h);
+            }
+            if in_browser {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                win::focus_browser();
+            }
+        });
+    }
+
+    /// Switch to a task's material. With more than one, ask which first; returns true when asking.
+    fn switch_to(&self, task: &str, r: Resource) -> bool {
+        let found = self.engine.lock().unwrap().task(task).map(|t| (t.title.clone(), t.resources.clone()));
+        match found {
+            Some((title, rs)) if rs.len() > 1 => {
+                self.leave_drift();
+                let items: Vec<Value> = rs.iter().map(material_json).collect();
+                self.ui.show_card(json!({ "type": "materials", "task": task, "title": title, "items": items }));
+                true
+            }
+            _ => {
+                self.come_forward(&r);
+                false
+            }
+        }
+    }
+
+    /// The user picked material `i` of a task from the "which one" card.
+    pub fn pick_material(&self, task: &str, i: usize) {
+        let r = self.engine.lock().unwrap().pick_resource(task, i);
+        if let Some(r) = r {
+            // The first one was opened in the background ahead of time; any other choice makes it unneeded.
+            if i != 0 {
+                self.to_ext(json!({ "type": "drop_preload" }));
+            }
+            self.come_forward(&r);
+        }
+        self.ui.hide_card();
+        self.save();
+        self.push_state();
+    }
+
+    pub fn remove_material(&self, task: &str, i: usize) {
+        self.engine.lock().unwrap().remove_resource(task, i);
+        self.save();
+        self.push_state();
     }
 
     pub fn open(&self, r: &Resource) {
@@ -655,6 +747,7 @@ impl Service {
         if let Some(id) = late {
             let n = self.engine.lock().unwrap().open_nudge.clone().filter(|n| n.id == id);
             if let Some(n) = n {
+                self.note_drift_window();
                 self.ui.show_card(json!({ "type": "nudge", "nudge": n }));
             }
         }
@@ -734,4 +827,20 @@ pub fn link_resource(url: &str, title: &str) -> Resource {
     } else {
         Resource::Web { url: url.into(), title: title.into(), anchor: String::new() }
     }
+}
+
+/// How a material shows in the "which one" card and the materials list.
+pub fn material_json(r: &Resource) -> Value {
+    let mmss = |s: f64| { let s = s.max(0.0) as u64; if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } };
+    let (kind, sub) = match r {
+        Resource::Video { url, pos, dur, .. } => ("Video", if *pos >= 5.0 { format!("At {}{}", mmss(*pos), if *dur > 0.0 { format!(" of {}", mmss(*dur)) } else { String::new() }) } else { host_of(url) }),
+        Resource::Web { url, .. } => ("Page", host_of(url)),
+        Resource::Pdf { page, .. } => ("PDF", format!("Page {page}")),
+        Resource::App { exe, .. } => ("App", exe.rsplit(['\\', '/']).next().unwrap_or(exe).trim_end_matches(".exe").to_string()),
+    };
+    json!({ "kind": kind, "title": r.title(), "sub": sub })
+}
+
+fn host_of(url: &str) -> String {
+    url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or("").trim_start_matches("www.").to_string()
 }

@@ -135,6 +135,28 @@ function resumeUrl(r) {
 
 const keyOf = (r) => (r.url || r.path || r.title);
 
+// The same material, ignoring the time stamp and other noise: a YouTube video by its id, a page by its address.
+function sameKey(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m)\./, "");
+    if (host === "youtu.be") return "yt:" + u.pathname.slice(1);
+    if (host.endsWith("youtube.com")) {
+      const id = u.searchParams.get("v") || (u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/) || [])[1];
+      if (id) return "yt:" + id;
+    }
+    return host + u.pathname.replace(/\/$/, "") + (u.search || "");
+  } catch { return url; }
+}
+async function findOpen(r, skip) {
+  const want = sameKey(r.url || r.path || "");
+  if (!want) return null;
+  const tabs = await chrome.tabs.query({});
+  // Prefer a tab in the window used last.
+  const hits = tabs.filter((t) => t.id !== skip && t.url && sameKey(t.url) === want);
+  return hits.find((t) => t.active) || hits[0] || null;
+}
+
 async function openResume(r, background) {
   const target = resumeUrl(r);
   if (!target) return false;
@@ -150,6 +172,16 @@ async function openResume(r, background) {
       }
       return true;
     } catch { preloaded.delete(key); }
+  }
+  // Already open in some tab? Use that one instead of opening a copy.
+  const mine = await findOpen(r, tabId);
+  if (mine) {
+    if (!background) {
+      await chrome.tabs.update(mine.id, { active: true });
+      await chrome.windows.update(mine.windowId, { focused: true });
+      if (target.seek != null) toTab(mine.id, { type: "seek", to: target.seek, play: true, ifFar: true });
+    }
+    return true;
   }
   const t = await chrome.tabs.create({ url: target.url, active: !background });
   if (background) preloaded.set(key, t.id);

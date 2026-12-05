@@ -184,6 +184,17 @@ fn open_url(url: String) {
 }
 
 #[tauri::command]
+fn pick_material(svc: Svc, task: String, i: usize) {
+    svc.pick_material(&task, i);
+}
+
+#[tauri::command]
+fn remove_material(svc: Svc, task: String, i: usize) -> Value {
+    svc.remove_material(&task, i);
+    svc.snapshot()
+}
+
+#[tauri::command]
 fn respond(svc: Svc, id: String, primary: bool, text: Option<String>) -> Value {
     svc.respond(&id, if primary { Choice::Primary } else { Choice::Secondary }, text)
 }
@@ -208,7 +219,7 @@ fn card_ready(app: AppHandle, pending: State<Pending>) {
 #[tauri::command]
 fn fit_card(app: AppHandle, height: f64) {
     if let Some(w) = app.get_webview_window("card") {
-        let _ = w.set_size(tauri::LogicalSize::new(440.0, height.clamp(120.0, 420.0)));
+        let _ = w.set_size(tauri::LogicalSize::new(440.0, height.clamp(120.0, 560.0)));
         place_card(&w);
     }
 }
@@ -492,7 +503,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             state, onboard, add_task, remove_task, set_done, claim, set_main, set_mins, start_task, attach, set_energy,
             free_day, same_as_yesterday, new_day, sort, pause, end_quiet, search, open_url, respond, hide_card,
-            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version
+            card_ready, fit_card, show_main_window, configure, end_day, open_picker, check_update, install_update, app_version, pick_material, remove_material
         ])
         .run(tauri::generate_context!())
         .expect("Bobbin failed to start");

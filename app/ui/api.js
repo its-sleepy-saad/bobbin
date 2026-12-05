@@ -19,7 +19,7 @@ export const call = (cmd, args = {}) => (inTauri ? core.invoke(cmd, args) : mock
 export const on = (name, fn) => (inTauri ? event.listen(name, (e) => fn(e.payload)) : (mockListeners[name] = fn));
 
 // ---------- Browser stand-in ----------
-const mockListeners = {};
+const mockListeners = (window.__mock = {});
 const nowMin = () => Math.floor(Date.now() / 60000);
 const M = {
   screen: "onboarding", tasks: [], current: null, plan_start: null, free_day: false, energy: "ok",
@@ -36,7 +36,7 @@ if (window.BOBBIN_DEMO) {
     segments: [{ t0: n - 70, t1: n - 38, state: "on" }, { t0: n - 38, t1: n - 32, state: "drift" }, { t0: n - 32, t1: n + 1, state: "on" }] });
   M.tasks = [
     { id: "t1", title: "IAIO Prep", kind: "deep", mins: 50, area: "ECA", main: true, done: true, resources: [], tags: [], on_plan_min: 40, start: n - 130 },
-    { id: "t2", title: "Biology CQ", kind: "deep", mins: 90, area: "Studies", main: false, done: false, resources: [], tags: [], on_plan_min: 30, start: n - 70 },
+    { id: "t2", title: "Biology CQ", kind: "deep", mins: 90, area: "Studies", main: false, done: false, tags: [], on_plan_min: 30, start: n - 70, resources: [{ type: "video", url: "https://www.youtube.com/watch?v=x", title: "Cell division one shot", pos: 1312, dur: 4120 }, { type: "pdf", path: "C:/Notes/bio-ch3.pdf", title: "Chapter 3 notes", page: 14 }] },
     { id: "t3", title: "Workout", kind: "anchor", mins: 50, area: "Health", main: false, done: false, resources: [], tags: [], on_plan_min: 0, start: n + 30 },
   ];
   seq = 4;
@@ -71,6 +71,7 @@ async function mock(cmd, a) {
       } });
       return null;
     }
+    case "remove_material": { const t = M.tasks.find((x) => x.id === a.task); if (t) t.resources.splice(a.i, 1); break; }
     case "sort": M.unsorted = M.unsorted.filter((x) => x[0] !== a.item); break;
     default: break;
   }

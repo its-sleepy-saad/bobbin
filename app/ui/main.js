@@ -383,6 +383,7 @@ function dashboard() {
       <div id="tasklist"></div><button class="addt" id="addt">+ Add task</button><div class="scrim" id="scrim"></div>
       <div class="sheet"><div class="grab"></div><h3 class="disp">Add to today</h3>${chipsHtml()}</div></section>
     <section class="card" id="matcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Add material</h2><select class="btn sm" id="qtask" aria-label="Task"></select></div>
+      <div class="added" id="added"></div>
       <input class="srch" id="q" placeholder="Search or paste a link" aria-label="Search">
       <div class="res" id="res"><div id="rows"></div><div class="fade"></div></div>
       <div class="more"><button id="moreBtn" aria-label="Show more results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div></section>
@@ -401,7 +402,7 @@ function dashboard() {
   $("q").addEventListener("focus", () => snd("focus"));
   $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 160); });
   $("moreBtn").onclick = () => { open = !open; res.classList.toggle("open", open); res.style.height = (open ? $("rows").scrollHeight : CLOSED) + "px"; snd(open ? "open" : "close"); };
-  $("qtask").onchange = (e) => (qtask = e.target.value);
+  $("qtask").onchange = (e) => { qtask = e.target.value; addedOpen = false; renderAdded(); snd("tap"); };
   if (window.BOBBIN_DEMO && !$("q").value) $("q").value = "Biology one shot CQ";
   search();
   update();
@@ -422,8 +423,9 @@ async function search() {
       return;
     }
     if (b.classList.contains("done")) return;
-    await call("attach", { id: qtask, resource: r.resource });
+    const ns = await call("attach", { id: qtask, resource: r.resource }); if (ns?.tasks) S = ns;
     b.querySelector(".lb").textContent = "Added"; b.classList.add("done"); burst(b); snd("add");
+    renderAdded();
   });
 }
 on("picked", (m) => {
@@ -477,8 +479,32 @@ function update() {
   const sel = $("qtask");
   if (!qtask || !work.find((t) => t.id === qtask)) qtask = (work.find((t) => t.id === S.current) || work[0] || {}).id || null;
   sel.innerHTML = work.length ? work.map((t) => `<option value="${t.id}"${t.id === qtask ? " selected" : ""}>${esc(t.title)}</option>`).join("") : "<option>Add a task first</option>";
+  renderAdded();
   drawDay();
   shownOnce = true;
+}
+
+// What's already attached to the chosen task, with a way to take things off.
+let addedOpen = false;
+const KIND = { video: "Video", web: "Page", pdf: "PDF", app: "App" };
+function matSub(r) {
+  const mmss = (s) => { s = Math.max(0, Math.floor(s)); return (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") : Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0"); };
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  if (r.type === "video") return r.pos >= 5 ? "At " + mmss(r.pos) + (r.dur > 0 ? " of " + mmss(r.dur) : "") : host(r.url);
+  if (r.type === "web") return host(r.url);
+  if (r.type === "pdf") return "Page " + r.page;
+  return (r.exe || "").split(/[\\/]/).pop().replace(/\.exe$/i, "");
+}
+function renderAdded() {
+  const box = $("added");
+  if (!box || !S) return;
+  const t = S.tasks.find((x) => x.id === qtask), rs = t?.resources || [];
+  if (!rs.length) { box.innerHTML = ""; box.className = "added"; return; }
+  box.className = "added" + (addedOpen ? " open" : "");
+  box.innerHTML = `<button id="addedT" aria-expanded="${addedOpen}">${rs.length} added<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="list"><div>${rs.map((r, i) => `<div class="mat"><span class="k ${KIND[r.type]}">${KIND[r.type]}</span><span class="n"><span>${esc(r.title)}</span><small>${esc(matSub(r))}</small></span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
+  $("addedT").onclick = () => { addedOpen = !addedOpen; box.classList.toggle("open", addedOpen); snd(addedOpen ? "open" : "close"); };
+  box.querySelectorAll(".x").forEach((b) => b.onclick = async () => { snd("soft"); const ns = await call("remove_material", { task: qtask, i: +b.dataset.i }); if (ns?.tasks) S = ns; renderAdded(); search(); });
 }
 let shownOnce = false;
 function gain(n) { const g = $("gain"); if (!g) return; g.textContent = "+" + n; g.classList.remove("go"); void g.offsetWidth; g.classList.add("go"); }
@@ -496,7 +522,7 @@ function drawSnake() {
   const H = top * 2 + gap * (ROWS - 1);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.style.height = H + "px";
-  const x0 = r + sw + 40, x1 = W - r - sw - 40, [a, z] = snakeWin_, nowF = Date.now() / 60000;
+  const nowF = Date.now() / 60000, x0 = r + sw + 40, x1 = W - r - sw - 40, a = snakeWin_[0], z = Math.max(snakeWin_[1], nowF + 30);
   const pos = (t) => { const f = Math.max(0, Math.min(1, (t - a) / (z - a))) * ROWS, k = Math.min(ROWS - 1, Math.floor(f)), g = f - k; return [k % 2 ? x1 - g * (x1 - x0) : x0 + g * (x1 - x0), top + k * gap, k]; };
   const rowT = (k) => a + ((z - a) * k) / ROWS;
   // The track: rows joined by half-circle turns.
@@ -517,7 +543,7 @@ function drawSnake() {
     }
     return d ? `<path class="sk ${cls}" d="${d}"/>` : "";
   };
-  const segs = S.segments.map((sg, i) => { const live = i === S.segments.length - 1 && sg.t1 >= S.now; return piece(sg.t0, live ? Math.max(sg.t0 + 0.25, nowF) : sg.t1, sg.state); }).join("");
+  const segs = S.segments.map((sg, i) => { const live = i === S.segments.length - 1 && sg.t1 >= S.now - 1; return piece(sg.t0, live ? Math.max(sg.t0 + 0.25, nowF) : sg.t1, sg.state); }).join("");
   const backs = (S.stats.came_back || []).map((t) => { const [x, y] = pos(t); return `<circle class="cb" cx="${x}" cy="${y}" r="4.5"/>`; }).join("");
   const [tx, ty] = pos(nowF);
   // A time at the start of each row: left for rows that run right, right for rows that run left.

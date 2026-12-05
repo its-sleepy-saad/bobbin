@@ -185,6 +185,9 @@ pub struct Nudge {
     #[serde(default)]
     pub topic: Option<String>,
     pub item: String,
+    /// Seconds off course when the nudge was made; the card keeps counting up from here.
+    #[serde(default)]
+    pub off_secs: u32,
 }
 
 /// What the app should do after a tick.

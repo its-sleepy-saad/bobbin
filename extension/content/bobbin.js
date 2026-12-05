@@ -145,6 +145,14 @@
       .breath i{width:120px;height:120px;border-radius:50%;border:2px solid #1b1b1d;background:rgba(27,27,29,.1);animation:br 1.8s cubic-bezier(.65,0,.35,1)}
       @keyframes br{0%{transform:scale(.6)}55%{transform:scale(1.12)}100%{transform:scale(1)}}
       .sp{position:fixed;pointer-events:none;border-radius:2px}
+      .card.hot{background:#2a1918;box-shadow:0 0 0 1.5px rgba(255,82,64,.6),0 12px 32px rgba(255,82,64,.28);animation:hot 1.6s cubic-bezier(.65,0,.35,1) infinite}
+      .card.hot.show{opacity:1;transform:none}
+      @keyframes hot{50%{box-shadow:0 0 0 1.5px rgba(255,82,64,.9),0 12px 38px rgba(255,82,64,.45)}}
+      .clock i{align-self:center;width:10px;height:10px;border-radius:50%;background:#ff5240;animation:rec 1s steps(2) infinite;flex:none}
+      @keyframes rec{50%{opacity:.25}}
+      .clock{display:flex;align-items:baseline;gap:10px;margin:4px 0 14px}
+      .clock b{font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:64px;line-height:.95;color:#ff5240;font-variant-numeric:tabular-nums}
+      .clock span{font-family:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;font-weight:700;font-size:24px;text-transform:uppercase;color:#f2f1ee;opacity:.85}
       @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
     </style>`;
     (document.body || document.documentElement).appendChild(root);
@@ -190,14 +198,16 @@
   }
 
   const KIND_COLOR = { drift: COLORS.coral, work_due: COLORS.coral, fun_done: COLORS.fun, pre_break: COLORS.plan, zone_out: COLORS.plan, go_deeper: COLORS.fun, reflect: COLORS.fun, recall: COLORS.fun, body_break: COLORS.fun, wind_down: COLORS.plan };
-  let card = null;
+  let card = null, ticker = 0;
+  const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") : Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0");
   function closeCard() {
+    clearInterval(ticker);
     if (!card) return;
     const c = card; card = null;
     c.classList.remove("show");
     setTimeout(() => c.remove(), 180);
   }
-  function showCard({ kind, label, title, body, primary, secondary, input }, onPrimary, onSecondary) {
+  function showCard({ kind, label, title, body, primary, secondary, input, off_secs }, onPrimary, onSecondary) {
     const s = ui();
     closeCard();
     const c = document.createElement("div");
@@ -205,8 +215,20 @@
     c.innerHTML = `<span class="kind"></span><h3></h3><p></p>${input ? '<input placeholder="One line is enough">' : ""}<div class="row"><button class="sec"></button><button class="pri"><span class="lb"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#1b1b1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button></div>`;
     c.querySelector(".kind").textContent = label;
     c.querySelector(".kind").style.background = KIND_COLOR[kind] || COLORS.plan;
-    c.querySelector("h3").textContent = title;
-    c.querySelector("p").textContent = body;
+    if (off_secs > 0) {
+      // Off course: a red clock that keeps running instead of a title and subtext.
+      c.classList.add("hot");
+      c.querySelector(".kind").remove();
+      c.querySelector("h3").outerHTML = '<div class="clock"><i></i><b></b><span>off course</span></div>';
+      c.querySelector("p").remove();
+      const b = c.querySelector(".clock b"), t0 = Date.now();
+      b.textContent = clock(off_secs);
+      ticker = setInterval(() => { b.textContent = clock(off_secs + Math.floor((Date.now() - t0) / 1000)); }, 1000);
+    } else {
+      c.querySelector("h3").textContent = title;
+      c.querySelector("p").textContent = body;
+      if (!body) c.querySelector("p").remove();
+    }
     c.querySelector(".pri .lb").textContent = primary;
     const sec = c.querySelector(".sec");
     if (secondary) sec.textContent = secondary; else sec.remove();
@@ -248,7 +270,8 @@
     if (m.type === "quiet") { applyQuiet(m.css); return; }
     if (m.type === "seek") {
       const v = document.querySelector("video");
-      if (v) { v.currentTime = m.to; if (m.play) v.play().catch(() => {}); }
+      // ifFar: the tab was already open; only jump if it is far from the saved spot.
+      if (v) { if (!m.ifFar || Math.abs(v.currentTime - m.to) > 20) v.currentTime = m.to; if (m.play) v.play().catch(() => {}); }
       return;
     }
     if (m.type === "rewind") {

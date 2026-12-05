@@ -364,6 +364,26 @@ impl Engine {
         }
     }
 
+    /// The user chose this material: it moves to the front, so it is the one preloaded next time.
+    pub fn pick_resource(&mut self, id: &str, i: usize) -> Option<Resource> {
+        let t = self.task_mut(id)?;
+        if i >= t.resources.len() {
+            return None;
+        }
+        let r = t.resources.remove(i);
+        t.resources.insert(0, r.clone());
+        Some(r)
+    }
+
+    pub fn remove_resource(&mut self, id: &str, i: usize) {
+        if let Some(t) = self.task_mut(id) {
+            if i < t.resources.len() {
+                let r = t.resources.remove(i);
+                t.tags.retain(|g| g != r.title());
+            }
+        }
+    }
+
     /// Keep each task's resume point up to date while it is being watched.
     fn track_position(&mut self, a: &Activity) {
         let Some(v) = &a.video else { return };
@@ -453,7 +473,8 @@ impl Engine {
             Verdict::On => Some("on"),
             Verdict::Fun => Some("fun"),
             v if v.is_drift() => Some("drift"),
-            _ => None,
+            // Anything else (a neutral app, a break, being away) still moves the line, just faintly.
+            _ => Some("free"),
         };
         if let Some(st) = state {
             match self.segments.last_mut() {
@@ -559,15 +580,16 @@ impl Engine {
                         let n = Nudge {
                             id: self.next_id(),
                             kind: NudgeKind::Drift,
-                            label: "Off plan".into(),
-                            title: format!("{} on {}", clock(self.drift.secs), short(&c.item_title, 40)),
-                            body: format!("You planned {}.{}", t.title, if self.drift.preloaded { " It is ready where you left it." } else { "" }),
+                            label: "Off course".into(),
+                            title: format!("{} off course", clock(self.drift.secs)),
+                            body: String::new(),
                             primary: format!("Switch to {}", short(&t.title, 22)),
                             secondary: "This is fine".into(),
                             task: Some(t.id.clone()),
                             resume: t.resources.first().cloned(),
                             topic: None,
                             item: c.item.clone(),
+                            off_secs: self.drift.secs,
                         };
                         self.open_nudge = Some(n.clone());
                         out.push(Action::Nudge(n));
@@ -605,6 +627,7 @@ impl Engine {
                         resume: next.as_ref().and_then(|n| n.resources.first().cloned()),
                         topic: None,
                         item: "fun".into(),
+                        off_secs: 0,
                     };
                     self.open_nudge = Some(n.clone());
                     out.push(Action::Nudge(n));
@@ -668,15 +691,16 @@ impl Engine {
                 let n = Nudge {
                     id: self.next_id(),
                     kind: NudgeKind::WorkDue,
-                    label: "Still on today's list".into(),
-                    title: format!("You've been scrolling for {} min", self.feed_session),
-                    body: format!("{} is still on today's list.", nt.title),
+                    label: "Off course".into(),
+                    title: format!("{} off course", clock(self.feed_session * 60)),
+                    body: String::new(),
                     primary: format!("Switch to {}", short(&nt.title, 22)),
                     secondary: "Not now".into(),
                     task: Some(nt.id.clone()),
                     resume: nt.resources.first().cloned(),
                     topic: None,
                     item: "doom".into(),
+                    off_secs: self.feed_session * 60,
                 };
                 self.open_nudge = Some(n.clone());
                 out.push(Action::Nudge(n));
@@ -702,6 +726,7 @@ impl Engine {
             resume: None,
             topic: None,
             item: format!("{kind:?}"),
+            off_secs: 0,
         };
         self.open_nudge = Some(n.clone());
         Action::Nudge(n)
@@ -748,7 +773,7 @@ impl Engine {
             "wind_down" => (NudgeKind::WindDown, "Wind down", "Close up for tonight?".to_string(), "Tomorrow is already set up.".to_string(), "Wind down", "Not now"),
             _ => (NudgeKind::Reflect, "Instead of scrolling", "One thought on this?".to_string(), "Write one line about what held you. It goes to Sparks.".to_string(), "Save to Sparks", "Not now"),
         };
-        Nudge { id, kind, label: label.into(), title, body, primary: p.into(), secondary: s.into(), task: None, resume: None, topic, item: "doom".into() }
+        Nudge { id, kind, label: label.into(), title, body, primary: p.into(), secondary: s.into(), task: None, resume: None, topic, item: "doom".into(), off_secs: 0 }
     }
 
     // ---------- Responses ----------

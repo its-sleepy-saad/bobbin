@@ -20,11 +20,12 @@ mod imp {
     use std::sync::Mutex;
     use windows_sys::Win32::Foundation::{CloseHandle, HWND};
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
-    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, SetWindowsHookExW,
+        AllowSetForegroundWindow, BringWindowToTop, EnumWindows, GetWindow, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
+        ASFW_ANY, GW_OWNER, SW_MINIMIZE, SW_RESTORE, CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, SetWindowsHookExW,
         TranslateMessage, EVENT_SYSTEM_FOREGROUND, MSG, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_MOUSEWHEEL,
     };
 
@@ -38,6 +39,75 @@ mod imp {
                 return Foreground::default();
             }
             window_info(hwnd)
+        }
+    }
+
+    /// The window in front right now, as a plain number so it can be stored.
+    pub fn foreground_hwnd() -> isize {
+        unsafe { GetForegroundWindow() as isize }
+    }
+
+    pub fn exe_of(hwnd: isize) -> String {
+        unsafe {
+            if hwnd == 0 || IsWindow(hwnd as HWND) == 0 {
+                return String::new();
+            }
+            window_info(hwnd as HWND).exe
+        }
+    }
+
+    /// Minimise a window (never close it: unsaved work stays safe).
+    pub fn minimize(hwnd: isize) {
+        unsafe {
+            if hwnd != 0 && IsWindow(hwnd as HWND) != 0 {
+                ShowWindow(hwnd as HWND, SW_MINIMIZE);
+            }
+        }
+    }
+
+    /// Let any process (the browser) take the foreground for a moment. Called right after the user clicks Bobbin.
+    pub fn allow_foreground() {
+        unsafe {
+            AllowSetForegroundWindow(ASFW_ANY);
+        }
+    }
+
+    unsafe extern "system" fn find_browser(hwnd: HWND, lp: isize) -> i32 {
+        // Windows come top to bottom, so the first visible browser window is the one used last.
+        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
+            return 1;
+        }
+        let info = window_info(hwnd);
+        if super::is_browser(&info.exe) && !info.title.is_empty() {
+            *(lp as *mut isize) = hwnd as isize;
+            return 0;
+        }
+        1
+    }
+
+    /// Bring the most recently used browser window to the front.
+    pub fn focus_browser() -> bool {
+        unsafe {
+            let mut found: isize = 0;
+            EnumWindows(Some(find_browser), &mut found as *mut isize as isize);
+            if found == 0 {
+                return false;
+            }
+            let h = found as HWND;
+            if IsIconic(h) != 0 {
+                ShowWindow(h, SW_RESTORE);
+            }
+            // Windows only lets the program you're using change the front window, so borrow its input queue for a moment.
+            let fg = GetForegroundWindow();
+            let me = GetCurrentThreadId();
+            let other = if fg.is_null() { 0 } else { GetWindowThreadProcessId(fg, std::ptr::null_mut()) };
+            let joined = other != 0 && other != me && AttachThreadInput(me, other, 1) != 0;
+            BringWindowToTop(h);
+            let ok = SetForegroundWindow(h) != 0;
+            if joined {
+                AttachThreadInput(me, other, 0);
+            }
+            ok
         }
     }
 
@@ -116,6 +186,17 @@ mod imp {
     use super::Foreground;
     pub fn foreground() -> Foreground {
         Foreground::default()
+    }
+    pub fn foreground_hwnd() -> isize {
+        0
+    }
+    pub fn exe_of(_h: isize) -> String {
+        String::new()
+    }
+    pub fn minimize(_h: isize) {}
+    pub fn allow_foreground() {}
+    pub fn focus_browser() -> bool {
+        false
     }
     pub fn start(_cb: Box<dyn Fn(Foreground) + Send>) {}
     pub fn idle_seconds() -> u32 {
