@@ -79,8 +79,10 @@ pub fn start(svc: Arc<Service>) {
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("runtime");
         rt.block_on(async move {
             tokio::spawn(serve(svc.clone()));
-            // A faster clock for testing debug builds: BOBBIN_TICK_MS=1500 makes each tick count as a minute.
-            let ms = if cfg!(debug_assertions) { std::env::var("BOBBIN_TICK_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(60_000) } else { 60_000 };
+            // A faster clock for testing debug builds: BOBBIN_TICK_MS=1000 runs each 15-second tick every second.
+            // Every 15 s, so a 1:30 drift limit is hit within a few seconds.
+            svc.tick_s.store(15, std::sync::atomic::Ordering::Relaxed);
+            let ms = if cfg!(debug_assertions) { std::env::var("BOBBIN_TICK_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(15_000) } else { 15_000 };
             let mut every = tokio::time::interval(std::time::Duration::from_millis(ms));
             loop {
                 every.tick().await;

@@ -22,6 +22,7 @@ pub trait Ui: Send + Sync {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub onboarded: bool,
     /// Nudges stay off until this minute (the quiet learning days).
@@ -30,6 +31,10 @@ pub struct Settings {
     pub areas: Vec<String>,
     pub subs: Vec<String>,
     pub apps: Vec<String>,
+    /// Short names for areas in the level card ("Combinatorics" -> "Combi").
+    pub shorts: std::collections::HashMap<String, String>,
+    /// The planning day the person ended early with "End the day".
+    pub ended_day: String,
 }
 
 #[derive(Default)]
@@ -50,6 +55,8 @@ pub struct Service {
     pub token: String,
     pub ext_tx: broadcast::Sender<String>,
     pub ext_clients: AtomicUsize,
+    /// Seconds between ticks; set by the runner (15 s in the app).
+    pub tick_s: std::sync::atomic::AtomicU32,
     pub ui: Arc<dyn Ui>,
     pub apps: Mutex<Vec<(String, String)>>,
     rel: WordOverlap,
@@ -119,6 +126,7 @@ impl Service {
             token,
             ext_tx,
             ext_clients: AtomicUsize::new(0),
+            tick_s: std::sync::atomic::AtomicU32::new(60),
             ui,
             apps: Mutex::new(apps),
             rel: WordOverlap,
@@ -159,6 +167,8 @@ impl Service {
         }).map(|x| x.0.clone()).unwrap_or_default();
         let screen = if !s.onboarded {
             "onboarding"
+        } else if s.ended_day == e.day {
+            "evening"
         } else if e.plan_start.is_none() && !e.free_day {
             "morning"
         } else {
@@ -182,6 +192,9 @@ impl Service {
             "last": e.last,
             "profile": {
                 "attention": e.profile.attention,
+                "max_drift": e.profile.max_drift_s,
+                "max_drift_said": e.profile.max_drift_said,
+                "zone_idle": e.profile.zone_idle,
                 "sleep": e.profile.sleep_estimate(),
                 "wake": e.profile.wake_said,
                 "best_nudge": best,
@@ -205,7 +218,8 @@ impl Service {
         let day = day_key();
         {
             let mut e = self.engine.lock().unwrap();
-            if e.day != day && self.settings.lock().unwrap().onboarded {
+            // ISO dates compare as strings; a day planned ahead (from the evening screen) isn't rolled back.
+            if e.day.as_str() < day.as_str() && self.settings.lock().unwrap().onboarded {
                 e.new_day(&day);
                 drop(e);
                 self.ui.show_main();
@@ -243,8 +257,14 @@ impl Service {
             let s = self.settings.lock().unwrap();
             (s.quiet_until > now, s.paused_until > now)
         };
+        let ended = { let s = self.settings.lock().unwrap(); s.ended_day == self.engine.lock().unwrap().day };
+        if ended {
+            self.db.lock().unwrap().set("heartbeat", &now.to_string());
+            return;
+        }
         let actions = {
             let mut e = self.engine.lock().unwrap();
+            e.tick_s = self.tick_s.load(Ordering::Relaxed);
             let acts = e.tick(now, tod(), &activity, &signals, &self.rel);
             let v = e.last.as_ref().map(|c| format!("{:?}", c.verdict)).unwrap_or_default();
             let task = e.current.clone().unwrap_or_default();
@@ -349,6 +369,12 @@ impl Service {
         self.db.lock().unwrap().nudge(now, id, &kind, if choice == Choice::Primary { "primary" } else { "secondary" }, &task);
         if let Some(r) = &o.open {
             self.open(r);
+        }
+        if o.rewind > 0 {
+            self.to_ext(json!({ "type": "rewind", "secs": o.rewind }));
+        }
+        if o.pause {
+            self.to_ext(json!({ "type": "pause" }));
         }
         self.ui.hide_card();
         self.to_ext(json!({ "type": "close" }));
@@ -484,7 +510,10 @@ impl Service {
     }
 
     pub fn new_day(&self) {
-        self.engine.lock().unwrap().new_day(&day_key());
+        // Ended today already: "Set up tomorrow" plans the next day.
+        let ended = self.settings.lock().unwrap().ended_day == day_key();
+        let day = if ended { (Local::now() - chrono::Duration::hours(4) + chrono::Duration::days(1)).format("%Y-%m-%d").to_string() } else { day_key() };
+        self.engine.lock().unwrap().new_day(&day);
         self.save();
         self.push_state();
     }
@@ -493,6 +522,55 @@ impl Service {
         self.settings.lock().unwrap().paused_until = now_min() + minutes;
         self.save();
         self.push_state();
+    }
+
+    /// Settings the person can change any time: focus span (min), max drift (s), sleep and wake, area short names.
+    pub fn configure(&self, v: &Value) {
+        {
+            let mut e = self.engine.lock().unwrap();
+            if let Some(x) = v["attention"].as_f64() {
+                e.profile.attention = (x as f32).clamp(5.0, 120.0);
+            }
+            if let Some(x) = v["max_drift"].as_u64() {
+                let x = (x as u32).clamp(30, 900);
+                e.profile.max_drift_s = x;
+                e.profile.max_drift_said = x;
+            }
+            if let Some(x) = v["sleep"].as_u64() {
+                e.profile.sleep_said = x as u32 % 1440;
+            }
+            if let Some(x) = v["wake"].as_u64() {
+                e.profile.wake_said = x as u32 % 1440;
+            }
+        }
+        if let Some(m) = v["shorts"].as_object() {
+            let mut s = self.settings.lock().unwrap();
+            for (k, val) in m {
+                match val.as_str().map(str::trim) {
+                    Some(t) if !t.is_empty() => { s.shorts.insert(k.clone(), t.chars().take(10).collect()); }
+                    _ => { s.shorts.remove(k); }
+                }
+            }
+        }
+        self.save();
+        self.push_state();
+    }
+
+    /// "End the day": tracking stops until the next planning day.
+    pub fn end_day(&self) {
+        let day = self.engine.lock().unwrap().day.clone();
+        self.settings.lock().unwrap().ended_day = day;
+        self.ui.hide_card();
+        self.to_ext(json!({ "type": "close" }));
+        self.to_ext(json!({ "type": "quiet", "mode": "off" }));
+        self.save();
+        self.push_state();
+    }
+
+    /// A video or page picked in the search window, attached to a task.
+    pub fn pick(&self, task: &str, url: &str, title: &str) {
+        self.attach(task, link_resource(url, title));
+        self.db.lock().unwrap().event(now_min(), "pick", url, title, "", "", task);
     }
 
     pub fn onboard(&self, areas: Vec<String>, subs: Vec<String>, apps: Vec<String>, sleep: u32, wake: u32, skip_quiet: bool) {
@@ -548,9 +626,13 @@ impl Service {
             }
         }
         if !low.is_empty() {
-            let enc: String = q.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
-            out.push(json!({ "kind": "YouTube", "name": format!("Search YouTube for \"{q}\""), "detail": "Opens in your browser", "open": format!("https://www.youtube.com/results?search_query={enc}") }));
-            out.push(json!({ "kind": "Web", "name": format!("Search the web for \"{q}\""), "detail": "Opens in your browser", "open": format!("https://www.google.com/search?q={enc}") }));
+            let enc: String = q.bytes().map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                b' ' => "+".to_string(),
+                _ => format!("%{b:02X}"),
+            }).collect();
+            out.insert(0, json!({ "kind": "YouTube", "name": q, "detail": "Pick a video", "pick": format!("https://www.youtube.com/results?search_query={enc}") }));
+            out.insert(1, json!({ "kind": "Google", "name": q, "detail": "Pick a page", "pick": format!("https://www.google.com/search?q={enc}") }));
         }
         json!(out)
     }

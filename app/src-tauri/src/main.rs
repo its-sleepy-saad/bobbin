@@ -213,6 +213,96 @@ fn fit_card(app: AppHandle, height: f64) {
 }
 
 #[tauri::command]
+fn configure(svc: Svc, values: Value) -> Value {
+    svc.configure(&values);
+    svc.snapshot()
+}
+
+#[tauri::command]
+fn end_day(svc: Svc) -> Value {
+    svc.end_day();
+    svc.snapshot()
+}
+
+/// WebView2 is shared by all windows, so every window must start it with the same options.
+/// These turn off its background network chatter (updates, SmartScreen, telemetry).
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability";
+
+/// Clicking a result in the picker sends the page here instead of opening it.
+const PICK_SCRIPT: &str = r##"
+(() => {
+  if (window.__bobbinPick) return; window.__bobbinPick = 1;
+  const send = (u, t) => { location.href = "https://bobbin.pick/?u=" + encodeURIComponent(u) + "&t=" + encodeURIComponent((t || "").trim()); };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    let h; try { h = new URL(a.href, location.href); } catch { return; }
+    if (location.hostname.endsWith("youtube.com")) {
+      const v = h.searchParams.get("v"), sh = h.pathname.startsWith("/shorts/") ? h.pathname.split("/")[2] : null;
+      if (h.pathname === "/watch" && v || sh) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const box = a.closest("ytd-video-renderer,ytd-rich-item-renderer,ytd-compact-video-renderer,ytd-playlist-video-renderer,ytd-reel-item-renderer,yt-lockup-view-model");
+        const t = (box && box.querySelector("#video-title,h3") || a).textContent;
+        send("https://www.youtube.com/watch?v=" + (v || sh), t);
+      }
+    } else if (/(^|\.)google\./.test(location.hostname)) {
+      let target = h;
+      if (h.pathname === "/url" && h.searchParams.get("q")) target = new URL(h.searchParams.get("q"));
+      if (/(^|\.)google\./.test(target.hostname)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const t = (a.querySelector("h3") || a).textContent;
+      send(target.href, t);
+    }
+  }, true);
+})();
+"##;
+
+/// A small window with the real YouTube or Google results. A click attaches the result to the task.
+#[tauri::command]
+fn open_picker(app: AppHandle, url: String, task: String) -> Result<(), String> {
+    let parsed: tauri::Url = url.parse().map_err(|_| "bad url".to_string())?;
+    if !matches!(parsed.host_str(), Some(h) if h.ends_with("youtube.com") || h.contains("google.")) {
+        return Err("only YouTube and Google".into());
+    }
+    if let Some(w) = app.get_webview_window("picker") {
+        let _ = w.destroy();
+    }
+    let handle = app.clone();
+    tauri::WebviewWindowBuilder::new(&app, "picker", tauri::WebviewUrl::External(parsed))
+        .title(if url.contains("youtube.com") { "Pick a video" } else { "Pick a page" })
+        .inner_size(980.0, 720.0)
+        .center()
+        .additional_browser_args(BROWSER_ARGS)
+        .initialization_script(PICK_SCRIPT)
+        .on_navigation(move |u| {
+            if u.host_str() != Some("bobbin.pick") {
+                return true;
+            }
+            let q: std::collections::HashMap<String, String> = u.query_pairs().into_owned().collect();
+            let link = q.get("u").cloned().unwrap_or_default();
+            if link.starts_with("https://") || link.starts_with("http://") {
+                let title = q.get("t").cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| link.clone());
+                let h = handle.clone();
+                let task = task.clone();
+                // Leave the navigation callback before touching windows.
+                std::thread::spawn(move || {
+                    if let Some(svc) = h.try_state::<Arc<Service>>() {
+                        svc.pick(&task, &link, &title);
+                    }
+                    let _ = h.emit_to("main", "picked", json!({ "task": task, "title": title }));
+                    if let Some(w) = h.get_webview_window("picker") {
+                        let _ = w.close();
+                    }
+                });
+            }
+            false
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn show_main_window(app: AppHandle) {
     show_main(&app);
 }
@@ -279,7 +369,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             state, onboard, add_task, remove_task, set_done, claim, set_main, set_mins, start_task, attach, set_energy,
             free_day, same_as_yesterday, new_day, sort, pause, end_quiet, search, open_url, respond, hide_card,
-            card_ready, fit_card, show_main_window
+            card_ready, fit_card, show_main_window, configure, end_day, open_picker
         ])
         .run(tauri::generate_context!())
         .expect("Bobbin failed to start");

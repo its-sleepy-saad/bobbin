@@ -51,31 +51,115 @@ fn attached_video_is_on_plan() {
     assert_eq!(e.stats.on_plan_min, 1);
 }
 
-#[test]
-fn shorts_during_study_nudges_in_five_minutes() {
+/// Ticks every 15 s, like the app. Returns the minute timestamp for tick k.
+fn at(k: i64) -> i64 {
+    DAY + k / 4
+}
+
+fn engine15() -> Engine {
     let mut e = engine();
-    let mut fired = None;
-    for m in 1..=8 {
-        let acts = e.tick(DAY + m, 600, &shorts(), &[Signal::FeedItem { dwell: 5.0, topic: "pets".into() }], &WordOverlap);
-        if nudges(&acts).contains(&NudgeKind::Drift) { fired = Some(m); break; }
-    }
-    assert_eq!(fired, Some(5));
+    e.tick_s = 15;
+    e
 }
 
 #[test]
-fn documentary_waits_for_attention_span_and_preloads() {
-    let mut e = engine();
-    let doc = video("otto", "The Rise and Fall of the Ottoman Empire", 0.0, true);
-    let mut pre = None;
+fn shorts_during_study_nudge_at_one_thirty() {
+    let mut e = engine15();
     let mut fired = None;
-    for m in 1..=40 {
-        let acts = e.tick(DAY + m, 600, &doc, &[], &WordOverlap);
-        if pre.is_none() && acts.iter().any(|a| matches!(a, Action::Preload { .. })) { pre = Some(m) }
-        if nudges(&acts).contains(&NudgeKind::Drift) { fired = Some(m); break; }
+    for k in 1..=20 {
+        let acts = e.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 5.0, topic: "pets".into() }], &WordOverlap);
+        if nudges(&acts).contains(&NudgeKind::Drift) { fired = Some(k * 15); break; }
     }
-    assert_eq!(pre, Some(15));
-    // 25-minute threshold, then up to 3 minutes waiting for a natural break
-    assert_eq!(fired, Some(27));
+    assert_eq!(fired, Some(90));
+}
+
+#[test]
+fn random_video_asks_at_one_thirty_then_nudges() {
+    let mut e = engine15();
+    let doc = video("otto", "The Rise and Fall of the Ottoman Empire", 0.0, true);
+    let (mut pre, mut ask, mut fired) = (None, None, None);
+    for k in 1..=40 {
+        let acts = e.tick(at(k), 600, &doc, &[], &WordOverlap);
+        if pre.is_none() && acts.iter().any(|a| matches!(a, Action::Preload { .. })) { pre = Some(k * 15) }
+        if ask.is_none() && acts.iter().any(|a| matches!(a, Action::Ask { .. })) { ask = Some(k * 15) }
+        if nudges(&acts).contains(&NudgeKind::Drift) { fired = Some(k * 15); break; }
+    }
+    assert_eq!(pre, Some(60));
+    assert_eq!(ask, Some(90));
+    // No answer: 30 s later the nudge comes anyway.
+    assert_eq!(fired, Some(120));
+}
+
+#[test]
+fn saying_no_nudges_right_away() {
+    let mut e = engine15();
+    let doc = video("otto", "The Rise and Fall of the Ottoman Empire", 0.0, true);
+    for k in 1..=6 {
+        e.tick(at(k), 600, &doc, &[], &WordOverlap);
+    }
+    e.answer_ask("chem", "video:otto", false);
+    let acts = e.tick(at(7), 600, &doc, &[], &WordOverlap);
+    assert!(nudges(&acts).contains(&NudgeKind::Drift));
+}
+
+#[test]
+fn drift_limit_learns_from_answers() {
+    let mut e = engine15();
+    let mut id = String::new();
+    for k in 1..=8 {
+        for a in e.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 4.0, topic: "memes".into() }], &WordOverlap) {
+            if let Action::Nudge(n) = a { id = n.id }
+        }
+    }
+    e.respond(&id, Choice::Secondary, None, at(9));
+    assert_eq!(e.profile.max_drift_s, 104); // "This is fine": more room
+    let mut e2 = engine15();
+    for k in 1..=8 {
+        for a in e2.tick(at(k), 600, &shorts(), &[Signal::FeedItem { dwell: 4.0, topic: "memes".into() }], &WordOverlap) {
+            if let Action::Nudge(n) = a { id = n.id }
+        }
+    }
+    e2.respond(&id, Choice::Primary, None, at(9));
+    assert_eq!(e2.profile.max_drift_s, 86); // it worked: slightly earlier
+}
+
+#[test]
+fn brief_tab_switch_is_not_zoning_out() {
+    let mut e = engine();
+    let mut a = video("chem4", "Organic Chemistry Ch 4", 900.0, true);
+    e.tick(DAY + 1, 600, &a, &[Signal::Engaged], &WordOverlap);
+    e.tick(DAY + 2, 600, &a, &[], &WordOverlap);
+    e.tick(DAY + 3, 600, &a, &[], &WordOverlap);
+    a.away = true;
+    let acts = e.tick(DAY + 4, 600, &a, &[], &WordOverlap);
+    assert!(!nudges(&acts).contains(&NudgeKind::ZoneOut));
+    e.tick(DAY + 5, 600, &a, &[], &WordOverlap);
+    e.tick(DAY + 6, 600, &a, &[], &WordOverlap);
+    let acts = e.tick(DAY + 7, 600, &a, &[], &WordOverlap);
+    assert!(nudges(&acts).contains(&NudgeKind::ZoneOut));
+}
+
+#[test]
+fn rewind_and_still_here() {
+    let mut e = engine();
+    let a = video("chem4", "Organic Chemistry Ch 4", 900.0, true);
+    let mut id = String::new();
+    for m in 1..=14 {
+        for x in e.tick(DAY + m, 600, &a, &[], &WordOverlap) {
+            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id } }
+        }
+    }
+    assert!(!id.is_empty());
+    let o = e.respond(&id, Choice::Primary, None, DAY + 15);
+    assert_eq!(o.rewind, 120);
+    let mut e = engine();
+    for m in 1..=14 {
+        for x in e.tick(DAY + m, 600, &a, &[], &WordOverlap) {
+            if let Action::Nudge(n) = x { if n.kind == NudgeKind::ZoneOut { id = n.id } }
+        }
+    }
+    e.respond(&id, Choice::Secondary, None, DAY + 15);
+    assert_eq!(e.profile.zone_idle, 15);
 }
 
 #[test]

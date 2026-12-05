@@ -4,8 +4,24 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+fn max_drift_default() -> u32 {
+    90
+}
+fn zone_idle_default() -> u32 {
+    12
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
+    /// Longest drift allowed before Bobbin steps in, in seconds. Set at onboarding; 1:30 by default.
+    #[serde(default = "max_drift_default")]
+    pub max_drift_s: u32,
+    /// What the person said at onboarding; learning stays within a range around it.
+    #[serde(default = "max_drift_default")]
+    pub max_drift_said: u32,
+    /// Minutes with no pause, rewind or note before a video counts as zoned out. Learned.
+    #[serde(default = "zone_idle_default")]
+    pub zone_idle: u32,
     /// Learned attention span in minutes; starts at 25.
     pub attention: f32,
     /// Doomscroll score that triggers a nudge.
@@ -26,7 +42,7 @@ impl Default for Profile {
             bandit.insert(k.to_string(), [1, 1]);
         }
         bandit.insert("reflect".into(), [2, 1]);
-        Profile { attention: 25.0, doom_threshold: 0.6, sleep_said: 23 * 60, wake_said: 7 * 60 + 30, nights: vec![], bandit }
+        Profile { max_drift_s: 90, max_drift_said: 90, zone_idle: 12, attention: 25.0, doom_threshold: 0.6, sleep_said: 23 * 60, wake_said: 7 * 60 + 30, nights: vec![], bandit }
     }
 }
 
@@ -56,19 +72,26 @@ pub struct Stats {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
 struct Drift {
-    minutes: u32,
+    secs: u32,
+    /// Seconds spent waiting for a natural break after the limit.
     pending: u32,
     preloaded: bool,
     threshold: u32,
+    /// When Bobbin asked "Is this for X?" about unclear content, in drift seconds.
+    asked_at: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
 struct Attention {
     study: u32,
     last_engaged: Minute,
     zoned: bool,
     offered_break: bool,
+    /// When the video tab went to the background while still playing.
+    away_since: Option<Minute>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -108,6 +131,15 @@ pub struct Engine {
     cooldown: HashMap<String, Minute>,
     seq: u64,
     rng: u64,
+    /// Seconds per tick (the service ticks every 15 s). 0 means 60.
+    #[serde(default)]
+    pub tick_s: u32,
+    /// Seconds not yet counted into the per-minute stats.
+    #[serde(default)]
+    acc: u32,
+    /// A break the person chose; nudges wait until it ends.
+    #[serde(default)]
+    break_until: Option<Minute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,11 +155,20 @@ pub enum Choice {
 pub struct Outcome {
     /// Open this resume point now.
     pub open: Option<Resource>,
+    /// Rewind the playing video by this many seconds.
+    pub rewind: u32,
+    /// Pause the playing video (a break started).
+    pub pause: bool,
     pub xp: u32,
     pub task: Option<String>,
 }
 
 const XP_LEVEL: u32 = 200;
+
+/// "1:30", "12 min".
+fn clock(secs: u32) -> String {
+    if secs < 600 { format!("{}:{:02}", secs / 60, secs % 60) } else { format!("{} min", secs / 60) }
+}
 
 impl Engine {
     pub fn new(day: &str, seed: u64) -> Self {
@@ -160,6 +201,9 @@ impl Engine {
             cooldown: HashMap::new(),
             seq: 0,
             rng: seed | 1,
+            tick_s: 60,
+            acc: 0,
+            break_until: None,
         }
     }
 
@@ -334,6 +378,11 @@ impl Engine {
     pub fn tick(&mut self, now: Minute, tod: u32, a: &Activity, signals: &[Signal], rel: &dyn Relatedness) -> Vec<Action> {
         let mut out = vec![];
         let mut brk = false;
+        // Ticks can be shorter than a minute: drift counts seconds, the stats count whole minutes.
+        let dt = if self.tick_s == 0 { 60 } else { self.tick_s };
+        self.acc += dt;
+        let m = self.acc / 60;
+        self.acc %= 60;
         for s in signals {
             match s {
                 Signal::FeedItem { dwell, topic } => {
@@ -381,18 +430,18 @@ impl Engine {
         };
         if let Some(st) = state {
             match self.segments.last_mut() {
-                Some(s) if s.state == st && s.t1 >= now - 1 => s.t1 = now + 1,
+                Some(s) if s.state == st && s.t1 >= now - 1 => s.t1 = s.t1.max(now + 1),
                 _ => self.segments.push(Segment { t0: now, t1: now + 1, state: st.into() }),
             }
         }
-        if c.verdict == Verdict::On && (a.video.is_none() || engaged) {
-            self.stats.on_plan_min += 1;
+        if c.verdict == Verdict::On && (a.video.is_none() || engaged) && m > 0 {
+            self.stats.on_plan_min += m;
             if let Some(t) = &task {
                 let area = t.area.clone();
                 if let Some(tm) = self.task_mut(&t.id) {
-                    tm.on_plan_min += 1;
+                    tm.on_plan_min += m;
                 }
-                self.gain(1, &area);
+                self.gain(m, &area);
             }
         }
 
@@ -412,9 +461,28 @@ impl Engine {
             return out;
         }
 
+        // A chosen break: no nudges until it ends, then one to bring you back.
+        if let Some(b) = self.break_until {
+            if now < b {
+                self.drift = Drift::default();
+                return out;
+            }
+            self.break_until = None;
+            if let Some(t) = &task {
+                if self.open_nudge.is_none() {
+                    let mut act = self.simple(NudgeKind::BreakOver, "Break", "Break's over", &format!("Back to {}?", t.title), &format!("Back to {}", short(&t.title, 22)), "5 more minutes");
+                    if let Action::Nudge(n) = &mut act {
+                        n.resume = t.resources.first().cloned();
+                        self.open_nudge = Some(n.clone());
+                    }
+                    out.push(act);
+                }
+            }
+        }
+
         // Back on plan after drifting: a "came back" tick
         if c.verdict == Verdict::On {
-            if self.drift.minutes >= 3 {
+            if self.drift.secs >= 180 {
                 self.stats.came_back.push(now);
             }
             self.drift = Drift::default();
@@ -423,29 +491,46 @@ impl Engine {
             self.drift = Drift::default();
         }
 
-        // Goal drift
+        // Goal drift: step in once drift passes the limit (1:30 by default).
         if c.verdict.is_drift() {
             if let Some(t) = &task {
-                self.drift.minutes += 1;
-                self.stats.drift_min += 1;
-                self.drift_items.entry(c.item.clone()).or_insert((c.item_title.clone(), 0)).1 += 1;
-                let thr = if c.verdict == Verdict::DriftClear { 5 } else { self.profile.attention.round() as u32 };
+                self.drift.secs += dt;
+                self.stats.drift_min += m;
+                self.drift_items.entry(c.item.clone()).or_insert((c.item_title.clone(), 0)).1 += m;
+                let thr = self.profile.max_drift_s.max(30);
                 self.drift.threshold = thr;
-                if !self.drift.preloaded && self.drift.minutes >= (thr * 6 + 9) / 10 {
+                if !self.drift.preloaded && self.drift.secs * 10 >= thr * 6 {
                     if let Some(r) = t.resources.first() {
                         self.drift.preloaded = true;
                         out.push(Action::Preload { task: t.id.clone(), resource: r.clone() });
                     }
                 }
                 let cooled = self.cooldown.get(&c.item).map_or(true, |&m| now >= m);
-                if self.drift.minutes >= thr && self.open_nudge.is_none() && cooled {
-                    self.drift.pending += 1;
-                    if brk || self.drift.pending >= 3 {
+                // Unclear content (a random video): ask first, unless already told it isn't for this task.
+                let said_no = self.denied.contains(&format!("{}|{}", t.id, c.item));
+                let unclear = c.verdict == Verdict::DriftUnclear && !said_no;
+                let mut ready = self.drift.secs >= thr && self.open_nudge.is_none() && cooled;
+                if ready && unclear {
+                    match self.drift.asked_at {
+                        None if self.asked.insert(format!("{}|{}", t.id, c.item)) => {
+                            self.drift.asked_at = Some(self.drift.secs);
+                            out.push(Action::Ask { task: t.id.clone(), item: c.item.clone(), title: c.item_title.clone() });
+                            ready = false;
+                        }
+                        // No answer within 30 s: nudge anyway.
+                        Some(at) if self.drift.secs < at + 30 => ready = false,
+                        _ => {}
+                    }
+                }
+                if ready {
+                    self.drift.pending += dt;
+                    // Wait for a natural break, but at most 30 s.
+                    if brk || self.drift.asked_at.is_some() || self.drift.pending >= 30 || dt >= 60 && self.drift.pending >= 60 {
                         let n = Nudge {
                             id: self.next_id(),
                             kind: NudgeKind::Drift,
                             label: "Off plan".into(),
-                            title: format!("{} min on {}", self.drift.minutes, short(&c.item_title, 40)),
+                            title: format!("{} on {}", clock(self.drift.secs), short(&c.item_title, 40)),
                             body: format!("You planned {}.{}", t.title, if self.drift.preloaded { " It is ready where you left it." } else { "" }),
                             primary: format!("Switch to {}", short(&t.title, 22)),
                             secondary: "This is fine".into(),
@@ -474,7 +559,7 @@ impl Engine {
 
         // Planned fun budget
         if c.verdict == Verdict::Fun {
-            self.fun_used += 1;
+            self.fun_used += m;
             if let Some(t) = &task {
                 if self.fun_used >= t.mins && self.open_nudge.is_none() {
                     let next = self.next_work().cloned();
@@ -499,14 +584,21 @@ impl Engine {
 
         // Attention while studying a video
         let watching = a.video.as_ref().map_or(false, |v| v.playing);
+        if a.away && watching {
+            self.attn.away_since.get_or_insert(now);
+        } else {
+            self.attn.away_since = None;
+        }
         if c.verdict == Verdict::On && watching {
-            self.attn.study += 1;
-            let idle = (now - self.attn.last_engaged) as u32;
-            if !self.attn.zoned && (idle >= 12 || a.away) {
+            self.attn.study += m;
+            let idle = (now - self.attn.last_engaged).max(0) as u32;
+            // Away only counts once the video has played unwatched for 3 minutes.
+            let away_long = self.attn.away_since.map_or(false, |t| now - t >= 3);
+            if !self.attn.zoned && self.attn.study >= 3 && (idle >= self.profile.zone_idle || away_long) {
                 self.attn.zoned = true;
                 self.profile.attention = ((self.profile.attention * 0.7 + self.attn.study as f32 * 0.3) * 10.0).round() / 10.0;
                 if self.open_nudge.is_none() {
-                    out.push(self.simple(NudgeKind::ZoneOut, "Attention", "Looks like you zoned out", "No pauses, rewinds or notes for a while.", "Rewind 2 minutes", "Take a 10-min break"));
+                    out.push(self.simple(NudgeKind::ZoneOut, "Attention", "Looks like you zoned out", "No pauses, rewinds or notes for a while.", "Rewind 2 minutes", "I'm still here"));
                 }
             } else if !self.attn.offered_break && !self.attn.zoned && self.attn.study + 2 >= self.profile.attention.round() as u32 && self.open_nudge.is_none() {
                 self.attn.offered_break = true;
@@ -529,7 +621,9 @@ impl Engine {
 
         // Doomscrolling
         let on_feed = is_feed(&a.url);
-        self.feed_session = if on_feed { self.feed_session + 1 } else { self.feed_session.saturating_sub(2) };
+        if m > 0 {
+            self.feed_session = if on_feed { self.feed_session + m } else { self.feed_session.saturating_sub(2 * m) };
+        }
         if !on_feed {
             self.active_actions = 0;
         }
@@ -649,6 +743,10 @@ impl Engine {
         }
         match (n.kind, choice) {
             (NudgeKind::Drift | NudgeKind::WorkDue | NudgeKind::FunDone, Choice::Primary) => {
+                if n.kind == NudgeKind::Drift {
+                    // The nudge worked; tighten slightly so it comes a little earlier.
+                    self.learn_drift(0.95);
+                }
                 if let Some(t) = n.task.clone() {
                     self.stats.switches += 1;
                     let area = self.task(&t).map(|x| x.area.clone()).unwrap_or_default();
@@ -662,7 +760,16 @@ impl Engine {
                     self.feed_session = 0;
                 }
             }
+            (NudgeKind::BreakOver, Choice::Primary) => {
+                if let Some(t) = n.task.clone() {
+                    o.open = self.task(&t).and_then(|x| x.resources.first().cloned());
+                }
+                self.attn = Attention { last_engaged: now, offered_break: true, ..Default::default() };
+            }
+            (NudgeKind::BreakOver, Choice::Secondary) => self.break_until = Some(now + 5),
             (NudgeKind::Drift, Choice::Secondary) => {
+                // "This is fine": Bobbin stepped in too early for this person. Give more room next time.
+                self.learn_drift(1.15);
                 if n.item.starts_with("video:") || n.item.starts_with("page:") || n.item.starts_with("app:") {
                     if let Some(t) = &n.task { self.allowed.insert(format!("{}|{}", t, n.item)); }
                 } else {
@@ -672,12 +779,26 @@ impl Engine {
             }
             (NudgeKind::WorkDue, Choice::Secondary) => { self.cooldown.insert("doom".into(), now + 15); }
             (NudgeKind::FunDone, Choice::Secondary) => { self.fun_used = self.fun_used.saturating_sub(5); }
-            (NudgeKind::PreBreak, Choice::Primary) | (NudgeKind::ZoneOut, Choice::Secondary) => {
+            (NudgeKind::PreBreak, Choice::Primary) => {
                 self.attn = Attention { last_engaged: now + 10, offered_break: true, ..Default::default() };
+                self.break_until = Some(now + 10);
+                o.pause = true;
+            }
+            (NudgeKind::PreBreak, Choice::Secondary) => {
+                // Kept going past the usual span: the span is longer than Bobbin thought.
+                self.profile.attention = (self.profile.attention + 2.0).min(120.0);
             }
             (NudgeKind::ZoneOut, Choice::Primary) => {
                 self.attn.zoned = false;
                 self.attn.study = 0;
+                self.attn.last_engaged = now;
+                o.rewind = 120;
+            }
+            (NudgeKind::ZoneOut, Choice::Secondary) => {
+                // A false alarm: wait longer before calling it zoning out, and undo the span drop.
+                self.profile.zone_idle = (self.profile.zone_idle + 3).min(40);
+                self.profile.attention = (self.profile.attention + 3.0).min(120.0);
+                self.attn.zoned = false;
                 self.attn.last_engaged = now;
             }
             (NudgeKind::Reflect, Choice::Primary) => {
@@ -686,6 +807,13 @@ impl Engine {
             _ => {}
         }
         o
+    }
+
+    /// Nudge timing learns from answers, within half to triple of what the person chose.
+    fn learn_drift(&mut self, f: f32) {
+        let said = self.profile.max_drift_said.max(30) as f32;
+        let v = (self.profile.max_drift_s as f32 * f).clamp((said * 0.5).max(30.0), (said * 3.0).min(900.0));
+        self.profile.max_drift_s = v.round() as u32;
     }
 
     /// The answer to "Is this for <task>?"

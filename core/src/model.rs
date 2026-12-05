@@ -166,6 +166,7 @@ pub enum NudgeKind {
     Recall,
     BodyBreak,
     WindDown,
+    BreakOver,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

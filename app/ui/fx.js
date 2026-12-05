@@ -98,6 +98,23 @@ export function seg(el, start, onPick) {
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const hm = (m) => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+/** 12-hour time: "11:30 PM". */
+export const h12 = (m) => { m = ((Math.round(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60) % 12 || 12; return h + ":" + String(m % 60).padStart(2, "0") + (m < 720 ? " AM" : " PM"); };
+const svg = (d, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICON = {
+  right: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  left: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  play: svg('<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/>'),
+  search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  gear: svg('<path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/><path d="M19.4 13.5l1.6 1.2-1.8 3.1-1.9-.7a7.6 7.6 0 0 1-2.2 1.3l-.3 2H11.2l-.3-2a7.6 7.6 0 0 1-2.2-1.3l-1.9.7-1.8-3.1 1.6-1.2a7.6 7.6 0 0 1 0-2.6L5 9.3l1.8-3.1 1.9.7a7.6 7.6 0 0 1 2.2-1.3l.3-2h3.6l.3 2a7.6 7.6 0 0 1 2.2 1.3l1.9-.7L21 9.3l-1.6 1.2a7.6 7.6 0 0 1 0 3z"/>', 1.6),
+  copy: svg('<rect x="8" y="8" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15"/>'),
+};
+/** Pill button with a coloured icon circle: tone is "" (coral, actions), "plan", "fun" or "ghost". */
+export const pb = (label, { icon = "right", tone = "", id = "", left = false, cls = "", attrs = "" } = {}) =>
+  `<button class="pb ${tone} ${left ? "l" : ""} ${cls}"${id ? ` id="${id}"` : ""} ${attrs}>${left ? `<span class="ic">${ICON[icon]}</span>` : ""}<span class="lb">${label}</span>${left ? "" : icon ? `<span class="ic">${ICON[icon]}</span>` : ""}</button>`;
 export const dur = (m) => Math.floor(m / 60) + "H " + String(m % 60).padStart(2, "0") + "M";
 
 export function setTheme(v) {

@@ -9,8 +9,17 @@ let connected = false;
 let paired = false;
 let queue = [];
 let quietMode = "off";
+let hasToken = false;
+// The service worker sleeps; keep the last quiet mode so pages stay quiet after it wakes.
+const ready = chrome.storage.local.get(["quietMode", "token"]).then((v) => { quietMode = v.quietMode || "off"; hasToken = !!v.token; });
+function setQuiet(mode) {
+  quietMode = mode || "off";
+  chrome.storage.local.set({ quietMode });
+  broadcastQuiet();
+}
 let preloaded = new Map(); // resume key -> tabId
 let lastActivity = null;
+let videoTab = null; // the tab that last reported a video
 let backoff = 1000;
 
 const log = (...a) => console.debug("[bobbin]", ...a);
@@ -87,7 +96,7 @@ async function broadcastQuiet() {
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
   for (const t of tabs) {
     const host = new URL(t.url).hostname.replace(/^(www|m)\./, "");
-    toTab(t.id, { type: "quiet", mode: quietMode, css: cssFor(host, quietMode) });
+    toTab(t.id, { type: "quiet", mode: quietMode, css: cssFor(host, quietMode, hasToken) });
   }
 }
 
@@ -139,8 +148,8 @@ async function handle(m) {
       paired = true;
       setBadge();
       for (const q of queue.splice(0)) ws.send(JSON.stringify(q));
-      quietMode = m.quiet || "off";
-      broadcastQuiet();
+      hasToken = true;
+      setQuiet(m.quiet);
       reportActive();
       break;
     case "denied":
@@ -148,8 +157,7 @@ async function handle(m) {
       setBadge();
       break;
     case "quiet":
-      quietMode = m.mode;
-      broadcastQuiet();
+      setQuiet(m.mode);
       break;
     case "nudge":
     case "ask":
@@ -157,6 +165,13 @@ async function handle(m) {
       const t = await activeTab();
       const ok = t && /^https?:/.test(t.url || "") ? await toTab(t.id, m) : null;
       if (!ok) send({ type: "undeliverable", id: m.nudge?.id || m.task || "" });
+      break;
+    }
+    case "rewind":
+    case "pause": {
+      const [act] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const id = videoTab ?? act?.id;
+      if (id != null) toTab(id, { type: m.type, secs: m.secs });
       break;
     }
     case "close":
@@ -178,9 +193,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const tab = sender.tab;
   if (m.type === "quiet?") {
     const host = new URL(tab.url).hostname.replace(/^(www|m)\./, "");
-    reply({ mode: quietMode, css: cssFor(host, quietMode) });
-    return;
+    ready.then(() => reply({ mode: quietMode, css: cssFor(host, quietMode, hasToken) }));
+    return true;
   }
+  if (m.type === "activity" && m.video && tab) videoTab = tab.id;
   if (m.type === "activity") {
     const isActive = tab && tab.active;
     if (isActive || m.away) {

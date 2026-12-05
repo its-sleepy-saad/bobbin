@@ -1,6 +1,6 @@
 import "./style.css";
-import { call, on } from "./api.js";
-import { VICTORY, burst, dur, esc, hm, reduce, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
+import { call, on, win } from "./api.js";
+import { ICON, VICTORY, burst, dur, esc, h12, pb, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
 
 const $ = (id) => document.getElementById(id);
 let S = null;            // last state from the engine
@@ -10,184 +10,337 @@ let qtask = null;        // task that "Add material" attaches to
 const app = $("app");
 
 setTheme(savedTheme());
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("hidden-app", document.hidden));
 
+// ---------- Options ----------
 const AREAS = {
-  Academics: ["Lectures", "Practice problems", "Revision", "Mock exam", "Notes", "Lab report"],
-  Work: ["Client work", "Email", "Meetings", "Planning"],
-  Research: ["Reading papers", "Experiments", "Writing"],
-  Coding: ["CP practice", "Side project", "Colab notebooks"],
-  Olympiad: ["Geometry", "Combinatorics", "Number theory", "Algebra"],
-  Creative: ["Design", "Writing", "Music"],
-  Fitness: ["Gym", "Running", "Walk"],
+  Studies: ["Lectures", "Homework", "Practice problems", "Revision", "Reading", "Notes", "Assignments", "Mock tests", "Exam prep", "Projects", "Lab work"],
+  Work: ["Deep work", "Email", "Meetings", "Planning", "Writing", "Reports", "Client work", "Calls", "Admin", "Research"],
+  ECA: ["Olympiad prep", "Competitions", "Debate", "Clubs", "Sports practice", "Music practice", "Volunteering", "Model UN", "Robotics", "Event planning"],
+  Creative: ["Drawing", "Design", "Writing", "Music", "Video editing", "Photography", "Crafts", "Content"],
+  Health: ["Workout", "Running", "Walk", "Yoga", "Meditation", "Cooking", "Sleep routine", "Sports"],
+  Home: ["Chores", "Errands", "Groceries", "Cleaning", "Bills", "Family time", "Cooking"],
+  Skills: ["Coding", "Languages", "Online course", "Reading books", "Instrument", "Public speaking", "Typing"],
 };
-const APPS = ["YouTube", "PDF reader", "VS Code", "Colab", "Google Docs", "Notion", "Khan Academy", "10 Minute School"];
+const APPS = ["Browser", "YouTube", "PDF reader", "Word", "Excel", "PowerPoint", "Google Docs", "Notion", "OneNote", "VS Code", "Figma", "Zoom", "Teams", "Spotify", "Kindle"];
+const FOCUS = [[15, "15 min"], [25, "25 min"], [45, "45 min"], [60, "1 hour"], [90, "90 min"]];
+const DRIFT = [[30, "30 sec"], [60, "1 min"], [90, "1 min 30 sec"], [180, "3 min"], [300, "5 min"]];
+const SHORT = { combinatorics: "Combi", "number theory": "NT", geometry: "Geo", algebra: "Alg", chemistry: "Chem", physics: "Phys", biology: "Bio", mathematics: "Math", "higher math": "HMath", "competitive programming": "CP", programming: "Code", coding: "Code", english: "Eng", literature: "Lit", history: "Hist", geography: "Geog", economics: "Econ", accounting: "Acct", statistics: "Stats", "computer science": "CS", "machine learning": "ML", research: "Rsrch", creative: "Create", academics: "Acad", studies: "Study", olympiad: "Oly", "olympiad prep": "Oly", languages: "Lang" };
+const shortName = (a) => {
+  const own = S?.settings?.shorts?.[a];
+  if (own) return own;
+  const k = a.toLowerCase().trim();
+  if (SHORT[k]) return SHORT[k];
+  if (a.length <= 8) return a;
+  const w = a.split(/\s+/).filter(Boolean);
+  if (w.length > 1 && w.length <= 4) return w.map((x) => x[0].toUpperCase()).join("");
+  return a.slice(0, 6);
+};
 const color = (t) => (t.kind === "fun" || t.kind === "rest" || t.kind === "anchor" ? "var(--fun)" : "var(--plan)");
+const isWork = (t) => t.kind === "deep" || t.kind === "small";
 
-// ---------- Header ----------
-function header() {
-  return `<header class="top"><h1 class="disp">Bobbin</h1><div class="row">
-    <span class="pill${S.browser ? " on" : ""}" id="bpill"><i></i>${S.browser ? "Browser connected" : `Browser code <b>${esc(S.token)}</b>`}</span>
-    ${S.screen === "day" && shown !== "evening" ? '<button class="btn txt" id="toEvening">End the day</button>' : ""}
-    <button class="btn txt" id="snd">${soundOn ? "Sound on" : "Sound off"}</button>
-    <div class="seg" id="theme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div></header>`;
+// ---------- Title bar ----------
+function titlebar() {
+  const end = S.screen === "day" && shown !== "evening" ? '<button class="pb red sm" id="endday">End day</button>' : "";
+  return `<header class="tb" data-tauri-drag-region>${end}<div class="sp" data-tauri-drag-region></div>
+    <button class="ib" id="gear" aria-label="Settings">${ICON.gear}${S.browser || !S.settings.onboarded ? "" : '<i class="bd"></i>'}</button>
+    <div class="wc"><button class="mn" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><button class="mx" aria-label="Maximise"><svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button class="cl" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div></header>`;
 }
-function wireHeader() {
-  seg($("theme"), savedTheme() === "light" ? 1 : 0, (i, b) => setTheme(b.dataset.v));
-  $("snd").onclick = () => { setSound(!soundOn); $("snd").textContent = soundOn ? "Sound on" : "Sound off"; snd("tap"); };
-  $("bpill").onclick = () => { if (!S.browser) navigator.clipboard?.writeText(S.token).catch(() => {}); };
-  const te = $("toEvening");
-  if (te) te.onclick = () => { shown = ""; draw("evening"); snd("open"); };
+function wireTitlebar() {
+  const tb = app.querySelector(".tb");
+  tb.querySelector(".mn").onclick = () => win("min");
+  tb.querySelector(".mx").onclick = () => win("max");
+  tb.querySelector(".cl").onclick = () => win("close");
+  tb.addEventListener("dblclick", (e) => { if (e.target.hasAttribute("data-tauri-drag-region")) win("max"); });
+  $("gear").onclick = openSettings;
+  if ($("endday")) $("endday").onclick = () => confirmEnd();
 }
-function updateHeader() {
-  const p = $("bpill");
-  if (!p) return;
-  p.classList.toggle("on", S.browser);
-  p.innerHTML = `<i></i>${S.browser ? "Browser connected" : `Browser code <b>${esc(S.token)}</b>`}`;
+function updateTitlebar() {
+  const g = $("gear");
+  if (!g) return;
+  const has = !!g.querySelector(".bd");
+  if (!S.browser && S.settings.onboarded && !has) g.insertAdjacentHTML("beforeend", '<i class="bd"></i>');
+  if (S.browser && has) g.querySelector(".bd").remove();
 }
 
-// ---------- Onboarding ----------
-const ob = { step: 0, areas: ["Academics"], subs: {}, apps: ["YouTube", "PDF reader"], sleep: 30, wake: 450 };
-function onboarding() {
-  const steps = 1 + ob.areas.length + 3;
-  const i = ob.step;
-  let body = "";
-  if (i === 0) {
-    body = `<h2 class="disp">What are you working toward?</h2><div class="chips">${Object.keys(AREAS).map((a) => `<button class="chip${ob.areas.includes(a) ? " on" : ""}" data-area="${a}">${a}</button>`).join("")}</div>`;
-  } else if (i <= ob.areas.length) {
-    const a = ob.areas[i - 1], sel = ob.subs[a] || [];
-    body = `<h2 class="disp">${a}: which parts?</h2><div class="chips">${AREAS[a].map((s) => `<button class="chip${sel.includes(s) ? " on" : ""}" data-sub="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
-  } else if (i === ob.areas.length + 1) {
-    body = `<h2 class="disp">Where do you usually work?</h2><div class="chips">${APPS.map((s) => `<button class="chip${ob.apps.includes(s) ? " on" : ""}" data-app="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
-  } else if (i === ob.areas.length + 2) {
-    body = `<h2 class="disp">Roughly, your day</h2>${dialHtml()}`;
-  } else {
-    body = `<h2 class="disp">A few quiet days first</h2><p style="font-size:18px;color:var(--sec);max-width:34em">No nudges for two days while Bobbin learns your rhythm.</p>`;
-  }
-  const last = i === steps - 1;
-  app.innerHTML = header() + `<main class="flow"><div class="steps"><i style="width:${((i + 1) / steps) * 100}%"></i></div>${body}
-    <div class="foot">${i ? '<button class="btn txt" id="back">Back</button>' : "<span></span>"}<div class="row">${last ? '<button class="btn" id="skipq">Skip, nudge me now</button><button class="btn pri" id="next">Start quiet days</button>' : '<button class="btn pri" id="next">Continue</button>'}</div></div></main>`;
-  wireHeader();
-  app.querySelectorAll("[data-area]").forEach((b) => b.onclick = () => { const v = b.dataset.area; ob.areas = ob.areas.includes(v) ? ob.areas.filter((x) => x !== v) : [...ob.areas, v]; if (!ob.areas.length) ob.areas = [v]; onboarding(); });
-  app.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => { const a = ob.areas[i - 1], v = b.dataset.sub, l = ob.subs[a] || []; ob.subs[a] = l.includes(v) ? l.filter((x) => x !== v) : [...l, v]; b.classList.toggle("on"); snd("tap"); });
-  app.querySelectorAll("[data-app]").forEach((b) => b.onclick = () => { const v = b.dataset.app; ob.apps = ob.apps.includes(v) ? ob.apps.filter((x) => x !== v) : [...ob.apps, v]; b.classList.toggle("on"); });
-  if (i === ob.areas.length + 2) wireDial();
-  const finish = async (skip) => {
-    await call("onboard", { areas: ob.areas, subs: Object.values(ob.subs).flat(), apps: ob.apps, sleep: ob.sleep, wake: ob.wake, skipQuiet: skip });
-    shown = "";
-    refresh();
+// ---------- Shared pieces ----------
+function codeBtn(id) {
+  return `<button class="code" id="${id}" aria-label="Copy browser code">${esc(S.token)}${ICON.copy}</button>`;
+}
+function wireCode(id) {
+  const b = $(id);
+  if (!b) return;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(S.token); } catch {}
+    b.classList.add("ok"); b.innerHTML = `Copied${ICON.check}`; snd("add");
+    setTimeout(() => { b.classList.remove("ok"); b.innerHTML = `${esc(S.token)}${ICON.copy}`; }, 1400);
   };
-  $("next").onclick = () => { if (last) finish(false); else { ob.step++; onboarding(); } };
-  if ($("back")) $("back").onclick = () => { ob.step--; onboarding(); };
-  if ($("skipq")) $("skipq").onclick = () => finish(true);
+}
+const statusHtml = () => `<span class="status${S.browser ? " on" : ""}" id="bstat"><i></i>${S.browser ? "Browser connected" : "Waiting for the browser"}</span>`;
+
+/** A chip list where one or many can be picked, with an "Other" chip that turns into a text box. */
+function pickChips(list, selected, { multi = true, other = true, onChange } = {}) {
+  const id = "c" + Math.random().toString(36).slice(2, 8);
+  setTimeout(() => {
+    const host = $(id);
+    if (!host) return;
+    const toggle = (b) => {
+      const v = b.dataset.v;
+      if (multi) { const i = selected.indexOf(v); if (i >= 0) selected.splice(i, 1); else selected.push(v); }
+      else { selected.splice(0, selected.length, v); host.querySelectorAll(".chip[data-v]").forEach((x) => x.classList.toggle("on", x === b)); }
+      const on = selected.includes(v);
+      b.classList.toggle("on", on);
+      b.classList.remove("pop"); void b.offsetWidth; if (on) b.classList.add("pop");
+      snd(on ? "tap" : "soft");
+      onChange && onChange();
+    };
+    host.querySelectorAll(".chip[data-v]").forEach((b) => (b.onclick = () => toggle(b)));
+    const add = host.querySelector(".chip.add");
+    if (add) typingChip(add, (v) => {
+      if (!list.includes(v)) list.push(v);
+      const b = document.createElement("button");
+      b.className = "chip"; b.dataset.v = v; b.textContent = v;
+      add.before(b); b.onclick = () => toggle(b);
+      if (!selected.includes(v)) toggle(b);
+    }, "Other");
+  });
+  return `<div class="chips" id="${id}">${list.map((v) => `<button class="chip${selected.includes(v) ? " on" : ""}" data-v="${esc(v)}">${esc(v)}</button>`).join("")}${other ? '<div class="chip add" role="button" tabindex="0"><span>+ Other</span><input aria-label="Other" maxlength="40"></div>' : ""}</div>`;
+}
+function typingChip(addc, onAdd, label) {
+  const inp = addc.querySelector("input"), lab = addc.querySelector("span");
+  const open = () => { if (addc.classList.contains("typing")) return; addc.classList.add("typing"); lab.textContent = ""; inp.focus(); snd("focus"); };
+  const close = () => { addc.classList.remove("typing"); inp.value = ""; lab.textContent = "+ " + label; };
+  addc.onclick = open;
+  addc.onkeydown = (e) => { if (e.target === addc && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } };
+  inp.onkeydown = (e) => {
+    if (e.key === "Enter" && inp.value.trim()) { e.preventDefault(); const v = inp.value.trim(); close(); onAdd(v); }
+    if (e.key === "Escape") close();
+  };
+  inp.onblur = () => setTimeout(() => { if (!inp.value.trim()) close(); }, 120);
 }
 
-// Sleep dial: drawn once; only the arc and handles move.
+// ---------- Sleep dial: 12 hours, AM/PM on each time ----------
 function dialHtml() {
-  return `<div class="dialw"><div class="dial"><svg id="dial" viewBox="0 0 300 300" aria-label="Sleep window"></svg><div class="mid"><b class="disp" id="slp"></b><span>sleep</span></div></div>
-  <div class="hint" id="hint">Drag<svg viewBox="0 0 34 30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6c12 0 20 6 22 18"/><path d="M20 20l5 5 4-6"/></svg></div></div>
-  <div class="tiles" style="max-width:420px;margin:16px auto 0"><div class="tile" style="background:var(--plan)"><small>Bedtime</small><b class="disp" id="bedT"></b></div><div class="tile" style="background:var(--fun)"><small>Wake up</small><b class="disp" id="wakeT"></b></div></div>`;
+  return `<div class="dialw"><div class="dial"><svg id="dial" viewBox="0 0 300 300" aria-label="Sleep window"></svg><div class="mid"><b class="disp" id="slp"></b><span>sleep</span></div></div></div>
+  <div class="tiles" style="max-width:440px;margin:18px auto 0"><div class="tile" style="background:var(--plan)"><small>Bedtime</small><b class="disp" id="bedT"></b><div class="ampm" data-k="sleep"><button>AM</button><button>PM</button></div></div><div class="tile" style="background:var(--fun)"><small>Wake up</small><b class="disp" id="wakeT"></b><div class="ampm" data-k="wake"><button>AM</button><button>PM</button></div></div></div>`;
 }
-function wireDial() {
+function wireDial(st, onChange) {
   const svg = $("dial"), C = 150, R = 118;
-  const pt = (m) => { const a = (m / 1440) * 2 * Math.PI - Math.PI / 2; return [C + R * Math.cos(a), C + R * Math.sin(a)]; };
+  const ang = (m) => ((m % 720) / 720) * 2 * Math.PI - Math.PI / 2;
+  const pt = (m, r = R) => [C + r * Math.cos(ang(m)), C + r * Math.sin(ang(m))];
   let tk = "";
-  for (let h = 0; h < 24; h++) { const a = (h / 24) * 2 * Math.PI - Math.PI / 2, r1 = h % 6 ? 92 : 86; tk += `<line x1="${C + r1 * Math.cos(a)}" y1="${C + r1 * Math.sin(a)}" x2="${C + 98 * Math.cos(a)}" y2="${C + 98 * Math.sin(a)}" stroke="var(--mute)" stroke-width="${h % 6 ? 1.5 : 2.5}" stroke-linecap="round"/>`; }
-  const lbl = [[0, "00"], [6, "06"], [12, "12"], [18, "18"]].map(([h, t]) => { const a = (h / 24) * 2 * Math.PI - Math.PI / 2; return `<text x="${C + 72 * Math.cos(a)}" y="${C + 72 * Math.sin(a) + 5}" text-anchor="middle" font-size="14" fill="var(--mute)">${t}</text>`; }).join("");
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * Math.PI - Math.PI / 2, hr = i % 2 === 0, r1 = hr ? 90 : 95; tk += `<line x1="${C + r1 * Math.cos(a)}" y1="${C + r1 * Math.sin(a)}" x2="${C + 100 * Math.cos(a)}" y2="${C + 100 * Math.sin(a)}" stroke="var(--mute)" stroke-width="${hr ? 2.2 : 1.2}" stroke-linecap="round"/>`; }
+  const nums = Array.from({ length: 12 }, (_, i) => { const h = i || 12, a = (i / 12) * 2 * Math.PI - Math.PI / 2; return `<text x="${C + 74 * Math.cos(a)}" y="${C + 74 * Math.sin(a) + 5}" text-anchor="middle" font-size="${i % 3 ? 13 : 16}" font-weight="${i % 3 ? 400 : 600}" fill="var(--${i % 3 ? "mute" : "sec"})">${h}</text>`; }).join("");
   const sun = '<circle r="4.5" fill="var(--card)"/>' + [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const a = (i * Math.PI) / 4; return `<line x1="${7.5 * Math.cos(a)}" y1="${7.5 * Math.sin(a)}" x2="${10 * Math.cos(a)}" y2="${10 * Math.sin(a)}" stroke="var(--card)" stroke-width="2" stroke-linecap="round"/>`; }).join("");
-  svg.innerHTML = `<circle cx="150" cy="150" r="118" fill="none" stroke="var(--raise)" stroke-width="28"/><path id="arc" fill="none" stroke="var(--plan)" stroke-width="28" stroke-linecap="round"/>${tk}${lbl}
-    <g class="hd" id="hBed" tabindex="0" data-h="bed" role="slider" aria-label="Bedtime"><circle class="k" r="19" fill="var(--ink)"/><path d="M4 -7a8 8 0 1 0 4 12a6.5 6.5 0 1 1 -4 -12z" fill="var(--card)"/></g>
+  svg.innerHTML = `<circle cx="150" cy="150" r="118" fill="none" stroke="var(--raise)" stroke-width="28"/><path id="arc" fill="none" stroke="var(--plan)" stroke-width="28" stroke-linecap="round"/>${tk}${nums}
+    <g class="hd" id="hBed" tabindex="0" data-h="sleep" role="slider" aria-label="Bedtime"><circle class="k" r="19" fill="var(--ink)"/><path d="M4 -7a8 8 0 1 0 4 12a6.5 6.5 0 1 1 -4 -12z" fill="var(--card)"/></g>
     <g class="hd" id="hWake" tabindex="0" data-h="wake" role="slider" aria-label="Wake up"><circle class="k" r="19" fill="var(--ink)"/>${sun}</g>`;
   let drag = null, lastTxt = "", raf = 0, pend = null;
   const sl = $("slp");
+  const ampm = [...document.querySelectorAll(".ampm")];
   const draw = () => {
-    const span = (((ob.wake - ob.sleep) % 1440) + 1440) % 1440, [x1, y1] = pt(ob.sleep), [x2, y2] = pt(ob.wake);
-    $("arc").setAttribute("d", `M${x1} ${y1} A118 118 0 ${span > 720 ? 1 : 0} 1 ${x2} ${y2}`);
+    const span = (((st.wake - st.sleep) % 1440) + 1440) % 1440, face = (((st.wake % 720) - (st.sleep % 720)) % 720 + 720) % 720;
+    const [x1, y1] = pt(st.sleep), [x2, y2] = pt(st.wake);
+    $("arc").setAttribute("d", face < 1 ? "" : `M${x1} ${y1} A118 118 0 ${face > 360 ? 1 : 0} 1 ${x2} ${y2}`);
     $("hBed").setAttribute("transform", `translate(${x1} ${y1})`); $("hWake").setAttribute("transform", `translate(${x2} ${y2})`);
     const txt = Math.floor(span / 60) + "H" + (span % 60 ? " " + String(span % 60).padStart(2, "0") + "M" : "");
-    if (txt !== lastTxt) { lastTxt = txt; sl.textContent = txt; sl.style.fontSize = ""; const maxW = svg.clientWidth * 0.37; if (sl.scrollWidth > maxW) sl.style.fontSize = Math.max(22, (44 * maxW) / sl.scrollWidth) + "px"; }
-    $("bedT").textContent = hm(ob.sleep); $("wakeT").textContent = hm(ob.wake);
+    if (txt !== lastTxt) { lastTxt = txt; sl.textContent = txt; sl.style.fontSize = ""; const maxW = svg.clientWidth * 0.36; if (sl.scrollWidth > maxW) sl.style.fontSize = Math.max(22, (44 * maxW) / sl.scrollWidth) + "px"; }
+    $("bedT").textContent = h12(st.sleep).replace(/ [AP]M/, ""); $("wakeT").textContent = h12(st.wake).replace(/ [AP]M/, "");
+    ampm.forEach((g) => { const pm = st[g.dataset.k] >= 720; g.children[0].classList.toggle("on", !pm); g.children[1].classList.toggle("on", pm); });
   };
-  svg.addEventListener("pointerdown", (e) => { const h = e.target.closest(".hd"); if (!h) return; drag = h.dataset.h; h.classList.add("grab"); svg.setPointerCapture(e.pointerId); $("hint").classList.add("gone"); snd("grab"); });
+  ampm.forEach((g) => [...g.children].forEach((b, i) => (b.onclick = () => { const k = g.dataset.k, pm = st[k] >= 720; if (pm !== !!i) { st[k] = (st[k] + 720) % 1440; draw(); snd("snap"); onChange && onChange(); } })));
+  svg.addEventListener("pointerdown", (e) => { const h = e.target.closest(".hd"); if (!h) return; drag = h.dataset.h; h.classList.add("grab"); svg.setPointerCapture(e.pointerId); snd("grab"); });
   svg.addEventListener("pointermove", (e) => {
     if (!drag) return; pend = e;
     if (!raf) raf = requestAnimationFrame(() => {
       raf = 0; const r = svg.getBoundingClientRect(), x = ((pend.clientX - r.left) / r.width) * 300 - C, y = ((pend.clientY - r.top) / r.height) * 300 - C;
       let a = Math.atan2(y, x) + Math.PI / 2; if (a < 0) a += 2 * Math.PI;
-      const m = (Math.round((a / (2 * Math.PI)) * 288) % 288) * 5, key = drag === "bed" ? "sleep" : "wake", old = ob[key];
-      if (m !== old) { if (Math.floor(m / 60) !== Math.floor(old / 60)) snd("detent"); ob[key] = m; draw(); }
+      const pos = (Math.round((a / (2 * Math.PI)) * 144) % 144) * 5, old = st[drag], oldPos = old % 720;
+      let half = old >= 720 ? 1 : 0;
+      if (Math.abs(pos - oldPos) > 360) half ^= 1; // crossed 12 o'clock: AM and PM swap
+      const m = half * 720 + pos;
+      if (m !== old) { if (Math.floor(m / 60) !== Math.floor(old / 60)) snd("detent"); st[drag] = m; draw(); }
     });
   });
-  const end = () => { if (!drag) return; svg.querySelectorAll(".hd").forEach((h) => h.classList.remove("grab")); drag = null; snd("settle"); };
+  const end = () => { if (!drag) return; svg.querySelectorAll(".hd").forEach((h) => h.classList.remove("grab")); drag = null; snd("settle"); onChange && onChange(); };
   svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
-  svg.addEventListener("keydown", (e) => { const h = e.target.closest(".hd"); if (!h) return; const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 15 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -15 : 0; if (!d) return; e.preventDefault(); const key = h.dataset.h === "bed" ? "sleep" : "wake"; ob[key] = (ob[key] + d + 1440) % 1440; draw(); snd("detent"); });
+  svg.addEventListener("keydown", (e) => { const h = e.target.closest(".hd"); if (!h) return; const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 15 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -15 : 0; if (!d) return; e.preventDefault(); st[h.dataset.h] = (st[h.dataset.h] + d + 1440) % 1440; draw(); snd("detent"); onChange && onChange(); });
   draw();
+}
+
+// ---------- Onboarding ----------
+const ob = { step: 0, areas: ["Studies"], subs: {}, apps: ["Browser", "YouTube", "PDF reader"], times: { sleep: 23 * 60, wake: 7 * 60 }, focus: [25], drift: [90], customAreas: [], lists: {}, apps_list: [...APPS] };
+const AREA_LIST = Object.keys(AREAS);
+function steps() {
+  return ["areas", ...ob.areas.map((a) => "sub:" + a), "apps", "focus", "drift", "sleep", "look", "browser", "quiet"];
+}
+function onboarding(dir = 0) {
+  const st = steps(), i = Math.min(ob.step, st.length - 1), k = st[i], last = i === st.length - 1;
+  let body = "";
+  if (k === "areas") body = `<h2 class="disp">What do you want to spend your days on?</h2>${pickChips(AREA_LIST.concat(ob.customAreas), ob.areas, { onChange: () => { for (const a of ob.areas) if (!AREA_LIST.includes(a) && !ob.customAreas.includes(a)) ob.customAreas.push(a); } })}`;
+  else if (k.startsWith("sub:")) {
+    const a = k.slice(4);
+    ob.subs[a] = ob.subs[a] || [];
+    ob.lists[a] = ob.lists[a] || [...(AREAS[a] || [])];
+    body = `<h2 class="disp">${esc(a)}: which parts?</h2>${pickChips(ob.lists[a], ob.subs[a])}`;
+  } else if (k === "apps") body = `<h2 class="disp">Where do you usually work?</h2>${pickChips(ob.apps_list, ob.apps)}`;
+  else if (k === "focus") body = `<h2 class="disp">How long can you focus in one go?</h2>${focusChips("ofocus", ob.focus)}`;
+  else if (k === "drift") body = `<h2 class="disp">How long before Bobbin steps in when you drift?</h2>${focusChips("odrift", ob.drift, DRIFT)}`;
+  else if (k === "sleep") body = `<h2 class="disp">When do you usually sleep?</h2>${dialHtml()}`;
+  else if (k === "look") body = `<h2 class="disp">Look and sound</h2><div class="optrow"><div class="seg" id="otheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="osound"><i></i><button>Sound on</button><button>Sound off</button></div></div>`;
+  else if (k === "browser") body = `<h2 class="disp">Connect your browser</h2><div class="optrow"><span style="color:var(--sec);font-size:17px">Open the Bobbin extension and type this code.</span>${codeBtn("ocode")}${statusHtml()}</div>`;
+  else body = `<h2 class="disp">Two quiet days first</h2><p style="font-size:18px;color:var(--sec);margin:0">No nudges while Bobbin learns your rhythm.</p>`;
+  app.innerHTML = titlebar() + `<main class="ob"><div><div class="brand disp" data-tauri-drag-region>Bobbin</div><div class="steps"><i style="width:${((i + 1) / st.length) * 100}%"></i></div></div>
+    <section class="obbody${dir ? " in" : ""}">${body}</section>
+    <footer class="obfoot">${i ? pb("Back", { icon: "left", tone: "ghost", left: true, id: "back" }) : "<span></span>"}
+      <div class="row">${last ? pb("Skip, nudge me now", { tone: "ghost", icon: "", id: "skipq" }) + pb("Start quiet days", { id: "next" }) : pb("Continue", { id: "next" })}</div></footer></main>`;
+  wireTitlebar();
+  if (k === "sleep") wireDial(ob.times);
+  if (k === "look") {
+    seg($("otheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
+    seg($("osound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
+  }
+  if (k === "browser") wireCode("ocode");
+  const finish = async (skip) => {
+    const subs = Object.entries(ob.subs).filter(([a]) => ob.areas.includes(a)).flatMap(([a, l]) => l.map((s) => a + "|" + s));
+    await call("onboard", { areas: ob.areas, subs, apps: ob.apps, sleep: ob.times.sleep, wake: ob.times.wake, skipQuiet: skip });
+    await call("configure", { values: { attention: ob.focus[0], max_drift: ob.drift[0] } });
+    snd("chime");
+    shown = "";
+    refresh();
+  };
+  $("next").onclick = () => {
+    if (k === "areas" && !ob.areas.length) { $("next").animate([{ transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }], 200); snd("soft"); return; }
+    snd("snap");
+    if (last) finish(false); else { ob.step = i + 1; onboarding(1); }
+  };
+  if ($("back")) $("back").onclick = () => { snd("tap"); ob.step = i - 1; onboarding(-1); };
+  if ($("skipq")) $("skipq").onclick = () => { snd("snap"); finish(true); };
+}
+/** Single-choice chips for a time, with "Other" for a custom value in minutes. */
+function focusChips(id, sel, list = FOCUS) {
+  const isDrift = list === DRIFT;
+  const fmt = (v) => (isDrift ? (v < 60 ? v + " sec" : v % 60 ? `${Math.floor(v / 60)} min ${v % 60} sec` : v / 60 + " min") : v + " min");
+  setTimeout(() => {
+    const host = $(id);
+    if (!host) return;
+    const wire = (b) => (b.onclick = () => { sel[0] = +b.dataset.v; host.querySelectorAll(".chip[data-v]").forEach((x) => x.classList.toggle("on", x === b)); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); snd("tap"); host.dispatchEvent(new Event("change")); });
+    host.querySelectorAll(".chip[data-v]").forEach(wire);
+    typingChip(host.querySelector(".chip.add"), (v) => {
+      const n = parseFloat(v); if (!(n > 0)) return;
+      const val = Math.round(isDrift ? n * 60 : n);
+      const b = document.createElement("button"); b.className = "chip"; b.dataset.v = val; b.textContent = fmt(val);
+      host.querySelector(".chip.add").before(b); wire(b); b.click();
+    }, "Other");
+  });
+  const vals = list.map((x) => x[0]);
+  const extra = vals.includes(sel[0]) ? [] : [[sel[0], fmt(sel[0])]];
+  return `<div class="chips" id="${id}">${[...list, ...extra].map(([v, l]) => `<button class="chip${v === sel[0] ? " on" : ""}" data-v="${v}">${l}</button>`).join("")}<div class="chip add" role="button" tabindex="0"><span>+ Other</span><input aria-label="Minutes" maxlength="6" placeholder="minutes"></div></div>`;
+}
+
+// ---------- Settings, warning dialog, toast ----------
+const veil = document.createElement("div"); veil.className = "veil"; document.body.appendChild(veil);
+const panel = document.createElement("aside"); panel.className = "panel"; document.body.appendChild(panel);
+const dlg = document.createElement("div"); dlg.className = "dlg"; dlg.setAttribute("role", "dialog"); document.body.appendChild(dlg);
+const toast = document.createElement("div"); toast.className = "toast"; document.body.appendChild(toast);
+function showToast(t) { toast.textContent = t; toast.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove("show"), 2400); }
+const closeAll = () => { veil.classList.remove("show"); panel.classList.remove("show"); dlg.classList.remove("show"); };
+veil.onclick = () => { closeAll(); snd("close"); };
+addEventListener("keydown", (e) => { if (e.key === "Escape" && veil.classList.contains("show")) { closeAll(); snd("close"); } });
+
+function openSettings() {
+  const p = S.profile, areas = Object.keys(S.stats.area_xp || {}).filter((n) => !["Fun", "Rest", "Life"].includes(n));
+  const focus = [Math.round(p.attention)], drift = [p.max_drift_said || 90];
+  const times = { sleep: p.sleep, wake: p.wake };
+  const md = p.max_drift || 90;
+  panel.innerHTML = `<div class="ph"><h3 class="disp">Settings</h3><button class="ib" id="pclose" aria-label="Close">${ICON.x}</button></div>
+    <div class="sect"><small>Look</small><div class="row"><div class="seg" id="stheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button></div><div class="seg" id="ssound"><i></i><button>Sound on</button><button>Sound off</button></div></div></div>
+    <div class="sect"><small>Browser</small><div class="row" style="gap:14px">${codeBtn("scode")}${statusHtml()}</div></div>
+    <div class="sect"><small>Focus span</small>${focusChips("sfocus", focus)}<div class="learn">Learned so far: about ${Math.round(p.attention)} min.</div></div>
+    <div class="sect"><small>Step in after drifting for</small>${focusChips("sdrift", drift, DRIFT)}<div class="learn">Learned so far: ${md < 60 ? md + " sec" : Math.floor(md / 60) + " min" + (md % 60 ? " " + (md % 60) + " sec" : "")}.</div></div>
+    <div class="sect"><small>Sleep</small>${dialHtml()}</div>
+    ${areas.length ? `<div class="sect"><small>Short names</small>${areas.map((a) => `<label class="short"><span>${esc(a)}</span><input data-a="${esc(a)}" value="${esc(S.settings.shorts?.[a] || "")}" placeholder="${esc(shortName(a))}" maxlength="10"></label>`).join("")}</div>` : ""}
+    <div class="sect" style="border:0"><div class="row">${pb("Pause for an hour", { tone: "fun", icon: "play", id: "spause", cls: "sm" })}</div></div>`;
+  seg($("stheme"), savedTheme() === "light" ? 1 : 0, (_, b) => setTheme(b.dataset.v));
+  seg($("ssound"), soundOn ? 0 : 1, (j) => { setSound(j === 0); if (j === 0) snd("chime"); });
+  wireCode("scode");
+  wireDial(times, () => call("configure", { values: { sleep: times.sleep, wake: times.wake } }));
+  setTimeout(() => {
+    $("sfocus").addEventListener("change", () => call("configure", { values: { attention: focus[0] } }));
+    $("sdrift").addEventListener("change", () => call("configure", { values: { max_drift: drift[0] } }));
+  });
+  panel.querySelectorAll(".short input").forEach((i) => (i.onchange = () => call("configure", { values: { shorts: { [i.dataset.a]: i.value } } }).then(refresh)));
+  $("pclose").onclick = () => { closeAll(); snd("close"); };
+  $("spause").onclick = async () => { await call("pause", { minutes: 60 }); showToast("Paused for an hour"); closeAll(); };
+  veil.classList.add("show"); panel.classList.add("show"); snd("open");
+}
+
+function confirmEnd() {
+  dlg.innerHTML = `<h3 class="disp">End the day?</h3><p>Tracking stops until tomorrow.</p><div class="row">${pb("Cancel", { tone: "ghost", icon: "", id: "dno" })}<button class="pb red" id="dyes">End day</button></div>`;
+  veil.classList.add("show"); dlg.classList.add("show"); snd("open");
+  $("dno").onclick = () => { closeAll(); snd("close"); };
+  $("dyes").onclick = async () => { closeAll(); snd("trash"); await call("end_day"); shown = ""; refresh(); };
 }
 
 // ---------- Morning ----------
 function chipGroups() {
-  const subs = S.settings.subs && S.settings.subs.length ? S.settings.subs : AREAS.Academics;
+  const subs = S.settings.subs || [];
+  const by = {};
+  for (const s of subs) { const [a, n] = s.includes("|") ? s.split("|") : [S.settings.areas?.[0] || "Studies", s]; (by[a] = by[a] || []).push(n); }
+  for (const a of S.settings.areas || []) if (!by[a]) by[a] = (AREAS[a] || []).slice(0, 6);
+  const groups = Object.entries(by).filter(([, l]) => l.length).map(([a, l]) => [a, l.map((n) => [n, "deep", 50, a])]);
+  if (!groups.length) groups.push(["Studies", AREAS.Studies.slice(0, 6).map((n) => [n, "deep", 50, "Studies"])]);
   return [
-    ["Your areas", subs.map((s) => [s, "deep", 50])],
-    ["Small tasks", [["Reply to messages", "small", 25], ["Email", "small", 25], ["Errands", "small", 25]]],
-    ["Planned fun", [["Social media", "fun", 25], ["YouTube, 1 video", "fun", 25], ["Games", "fun", 50]]],
-    ["Anchors", [["Lunch", "anchor", 30], ["Gym", "anchor", 50], ["Prayer", "anchor", 15], ["Walk", "anchor", 25]]],
-    ["Rest", [["Nap", "rest", 25], ["Nothing, on purpose", "rest", 25]]],
+    ...groups,
+    ["Small tasks", [["Reply to messages", "small", 25, "Life"], ["Email", "small", 25, "Work"], ["Errands", "small", 25, "Life"], ["Calls", "small", 25, "Life"], ["Tidy up", "small", 25, "Life"]]],
+    ["Planned fun", [["Social media", "fun", 25, "Fun"], ["YouTube", "fun", 25, "Fun"], ["Games", "fun", 50, "Fun"], ["A show", "fun", 50, "Fun"], ["Friends", "fun", 50, "Fun"]]],
+    ["Anchors", [["Lunch", "anchor", 30, "Life"], ["Dinner", "anchor", 30, "Life"], ["Gym", "anchor", 50, "Health"], ["Prayer", "anchor", 15, "Life"], ["Walk", "anchor", 25, "Health"], ["Commute", "anchor", 45, "Life"]]],
+    ["Rest", [["Nap", "rest", 25, "Rest"], ["Nothing, on purpose", "rest", 25, "Rest"], ["Stretch", "rest", 15, "Rest"]]],
   ];
 }
-function chipsHtml(open) {
-  return chipGroups().map(([g, items], gi) => `<details class="grp"${gi === 0 || open ? " open" : ""}><summary>${g}<span>${items.length}</span></summary><div class="chips">${items.map(([n, k, m]) => `<button class="chip" data-add="${esc(n)}" data-kind="${k}" data-mins="${m}">${esc(n)}</button>`).join("")}${gi === 0 ? '<div class="chip add" role="button" tabindex="0"><span>+ Your own</span><input aria-label="New task" maxlength="40"></div>' : ""}</div></details>`).join("");
+function chipsHtml() {
+  return chipGroups().map(([g, items], gi) => `<details class="grp"${gi === 0 ? " open" : ""}><summary>${esc(g)}<span>${items.length}</span></summary><div class="chips">${items.map(([n, k, m, a]) => `<button class="chip" data-add="${esc(n)}" data-kind="${k}" data-mins="${m}" data-area="${esc(a)}">${esc(n)}</button>`).join("")}<div class="chip add" role="button" tabindex="0" data-kind="${items[0][1]}" data-area="${esc(items[0][3])}"><span>+ Your own</span><input aria-label="New task" maxlength="40"></div></div></details>`).join("");
 }
 function wireChips(host, after) {
   host.querySelectorAll("[data-add]").forEach((b) => b.onclick = async () => {
-    await call("add_task", { title: b.dataset.add, kind: b.dataset.kind, mins: +b.dataset.mins, area: b.dataset.kind === "deep" ? (S.settings.areas?.[0] || "Academics") : "Life" });
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+    await call("add_task", { title: b.dataset.add, kind: b.dataset.kind, mins: +b.dataset.mins, area: b.dataset.area });
     snd("add"); after && after();
   });
-  const addc = host.querySelector(".chip.add");
-  if (!addc) return;
-  const inp = addc.querySelector("input"), lab = addc.querySelector("span");
-  const open = () => { if (addc.classList.contains("typing")) return; addc.classList.add("typing"); lab.textContent = ""; inp.focus(); };
-  const close = () => { addc.classList.remove("typing"); inp.value = ""; lab.textContent = "+ Your own"; };
-  addc.onclick = open;
-  addc.onkeydown = (e) => { if (e.target === addc && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } };
-  inp.onkeydown = async (e) => {
-    if (e.key === "Enter" && inp.value.trim()) { e.preventDefault(); const v = inp.value.trim(); close(); await call("add_task", { title: v, kind: "deep", mins: 50, area: S.settings.areas?.[0] || "Academics" }); snd("add"); after && after(); }
-    if (e.key === "Escape") close();
-  };
-  inp.onblur = () => setTimeout(() => { if (!inp.value.trim()) close(); }, 120);
+  host.querySelectorAll(".chip.add").forEach((addc) => typingChip(addc, async (v) => {
+    const kind = addc.dataset.kind || "deep";
+    await call("add_task", { title: v, kind, mins: kind === "deep" ? 50 : 25, area: addc.dataset.area || "Life" });
+    snd("add"); after && after();
+  }, "Your own"));
 }
 let wi = 0;
 function morning() {
   const tasks = S.tasks;
-  const planned = tasks.filter((t) => t.kind !== "anchor" && t.kind !== "rest").reduce((a, t) => a + t.mins, 0);
-  const sleepAbs = S.profile.sleep < 12 * 60 ? S.profile.sleep + 1440 : S.profile.sleep;
-  const left = S.tod < S.profile.wake ? Math.max(0, (S.profile.sleep < 720 ? S.profile.sleep : 0) - S.tod) : Math.max(0, sleepAbs - S.tod);
-  app.innerHTML = header() + `<main class="flow plan"><h2 class="disp">Plan today</h2>
+  app.innerHTML = titlebar() + `<main class="flow plan"><h2 class="disp">Plan today</h2>
     <div id="plist">${tasks.length ? tasks.map((t) => `<div class="ti"><span class="dot" style="--c:${color(t)};border-color:${color(t)}"></span><span class="nm">${esc(t.title)}</span>${t.kind === "anchor" || t.kind === "rest" ? "" : `<button class="tc" data-len="${t.id}">${t.mins} min</button>`}<button class="mainb${t.main ? " on" : ""}" data-main="${t.id}">Main</button><button class="x" data-rm="${t.id}" aria-label="Remove">×</button></div>`).join("") : '<p class="empty">Tap tasks in from below.</p>'}</div>
-    <p style="color:var(--sec);margin:10px 0 0">${dur(planned).toLowerCase()} planned, about ${dur(left).toLowerCase()} before your usual sleep</p>
-    ${tasks.filter((t) => t.kind !== "anchor" && t.kind !== "rest").length > 5 ? '<p style="color:var(--coral);margin:4px 0 0">That is a lot. Three to five tasks works best.</p>' : ""}
-    ${tasks.length ? `<div class="lbl">Start with</div><div class="wwrap"><div class="wband"></div><div class="wheel" id="wheel"><div class="pad"></div>${tasks.map((t) => `<div>${esc(t.title)}</div>`).join("")}<div class="pad"></div></div></div>` : ""}
-    <div class="seg c" id="energy" style="display:grid;margin-top:16px"><i></i><button data-c="var(--fun)" data-v="low">Low energy</button><button data-c="var(--plan)" data-v="ok">OK</button><button data-c="var(--coral)" data-v="high">High</button></div>
-    ${tasks.length ? `<button class="btn pri" id="go" style="width:100%;min-height:54px;margin-top:16px;font-size:17px">Start ${esc(tasks[0].title)}</button>` : ""}
-    <div class="row" style="margin-top:8px"><button class="btn txt" id="same">Same as yesterday</button><button class="btn txt" id="free">Take a free day</button></div>
+    <div class="seg c energy" id="energy"><i></i><button data-c="var(--fun)" data-v="low">Low energy</button><button data-c="var(--plan)" data-v="ok">OK</button><button data-c="var(--coral)" data-v="high">High</button></div>
+    <div class="two">${pb("Same as yesterday", { tone: "ghost", icon: "", id: "same" })}${pb("Free day", { tone: "ghost", icon: "", id: "free" })}</div>
+    ${tasks.length ? `<div class="lbl">Start with</div><div class="wwrap"><div class="wband"></div><div class="wheel" id="wheel"><div class="pad"></div>${tasks.map((t) => `<div>${esc(t.title)}</div>`).join("")}<div class="pad"></div></div></div>
+    <div style="margin-top:14px">${pb("Start " + esc(tasks[0].title), { id: "go", cls: "wide" })}</div>` : ""}
     <div class="lbl">Add to today</div>${chipsHtml()}</main>`;
-  wireHeader();
+  wireTitlebar();
   wireChips(app, refresh);
   app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { await call("remove_task", { id: b.dataset.rm }); snd("soft"); refresh(); });
   app.querySelectorAll("[data-main]").forEach((b) => b.onclick = async () => { await call("set_main", { id: b.dataset.main }); snd("snap"); refresh(); });
-  app.querySelectorAll("[data-len]").forEach((b) => b.onclick = async () => { const t = tasks.find((x) => x.id === b.dataset.len); await call("set_mins", { id: t.id, mins: t.mins === 25 ? 50 : t.mins === 50 ? 90 : 25 }); refresh(); });
+  app.querySelectorAll("[data-len]").forEach((b) => b.onclick = async () => { const t = tasks.find((x) => x.id === b.dataset.len); await call("set_mins", { id: t.id, mins: t.mins === 25 ? 50 : t.mins === 50 ? 90 : 25 }); snd("tap"); refresh(); });
   const lv = ["low", "ok", "high"].indexOf(S.energy);
   seg($("energy"), lv < 0 ? 1 : lv, (i, b) => call("set_energy", { energy: b.dataset.v }));
   $("free").onclick = async () => { await call("free_day"); snd("open"); refresh(); };
   $("same").onclick = async () => { await call("same_as_yesterday"); snd("add"); refresh(); };
   if (!tasks.length) return;
-  const wh = $("wheel"), items = [...wh.children].slice(1, -1);
+  const wh = $("wheel"), items = [...wh.children].slice(1, -1), lab = $("go").querySelector(".lb");
   wi = Math.min(wi, tasks.length - 1);
   let wraf = 0, cur = -1;
   const paint = () => {
     wraf = 0; const c = wh.scrollTop + wh.clientHeight / 2;
     items.forEach((el) => { const d = (el.offsetTop + 28 - c) / 56, ad = Math.min(Math.abs(d), 2.2); el.style.transform = `perspective(420px) rotateX(${-d * 24}deg) scale(${1 - ad * 0.07})`; el.style.opacity = 1 - ad * 0.33; });
     const i = Math.max(0, Math.min(tasks.length - 1, Math.round(wh.scrollTop / 56)));
-    if (i !== cur) { if (cur >= 0) { snd("notch"); try { navigator.vibrate?.(6); } catch {} } items.forEach((el, k) => { el.classList.toggle("sel", k === i); el.classList.remove("land"); }); void items[i].offsetWidth; items[i].classList.add("land"); cur = i; wi = i; $("go").textContent = "Start " + tasks[i].title; }
+    if (i !== cur) { if (cur >= 0) { snd("notch"); try { navigator.vibrate?.(6); } catch {} } items.forEach((el, k) => { el.classList.toggle("sel", k === i); el.classList.remove("land"); }); void items[i].offsetWidth; items[i].classList.add("land"); cur = i; wi = i; lab.textContent = "Start " + tasks[i].title; }
   };
   wh.addEventListener("scroll", () => { if (!wraf) wraf = requestAnimationFrame(paint); });
   let dy = null, st = 0, lastY = 0, vel = 0;
@@ -201,7 +354,7 @@ function morning() {
 
 // ---------- The main dashboard ----------
 function dashboard() {
-  app.innerHTML = header() + (S.quiet_days ? `<div class="banner"><span>Quiet days, no nudges until ${S.quiet_until ? new Date(S.quiet_until * 60000).toLocaleDateString(undefined, { weekday: "long" }) : "the day after tomorrow"}.</span><button class="btn sm" id="endq">Start nudges now</button></div>` : "") +
+  app.innerHTML = titlebar() + (S.quiet_days ? `<div class="banner"><span>Quiet days, no nudges until ${S.quiet_until ? new Date(S.quiet_until * 60000).toLocaleDateString(undefined, { weekday: "long" }) : "the day after tomorrow"}.</span>${pb("Start nudges now", { tone: "ghost", cls: "sm", id: "endq" })}</div>` : "") +
   `<main class="dash${S.quiet_days ? " withbanner" : ""}"><div class="col l">
     <section class="card" id="xpcard"><div class="xp"><div class="lv"><small>Level</small><div class="lvn disp"><span id="lvn"></span></div></div>
       <div><div class="xpb"><i id="xpb"></i></div><div class="row" style="justify-content:space-between"><span class="disp" style="font-size:20px" id="xpt"></span></div></div></div>
@@ -209,8 +362,8 @@ function dashboard() {
     <section class="card" id="daycard"><div class="dl-top"><div class="row" style="gap:14px"><h2 class="disp">Today</h2><div class="seg" id="view"><i></i><button>Now</button><button>Whole day</button></div></div><span class="disp big" id="onplan"></span></div>
       <div class="lanes" id="lanes"><div class="lane" id="plan"></div><div class="lane act" id="act"></div><div class="needle" id="needle"></div></div>
       <div class="axis" id="axis"></div>
-      <div class="key"><span><i style="background:var(--plan)"></i>Plan</span><span><i style="background:repeating-linear-gradient(135deg,var(--coral) 0 3px,transparent 3px 6px)"></i>Drift</span><span><i style="background:var(--fun)"></i>Fun, rest</span><span><i style="background:var(--coral);width:3px"></i>Came back</span></div>
-      <div class="dstats"><div><small>Focused</small><b class="disp" id="stF"></b></div><div><small>Drift</small><b class="disp" id="stD" style="color:var(--coral)"></b></div><div><small>Came back</small><b class="disp" id="stC"></b></div><div><small>Next up</small><b class="disp" id="stN" style="font-size:22px;margin-top:10px"></b></div></div></section>
+      <div class="key"><span><i style="background:var(--plan)"></i>Plan</span><span><i style="background:var(--drift)"></i>Drift</span><span><i style="background:var(--fun)"></i>Fun, rest</span><span><i style="background:var(--ink)"></i>Came back</span></div>
+      <div class="dstats"><div><small>Focused</small><b class="disp" id="stF"></b></div><div><small>Drift</small><b class="disp" id="stD" style="color:var(--drift)"></b></div><div><small>Came back</small><b class="disp" id="stC"></b></div><div><small>Next up</small><b class="disp" id="stN" style="font-size:22px;margin-top:10px"></b></div></div></section>
   </div><div class="col r">
     <section class="card" id="taskcard"><div class="row" style="justify-content:space-between"><h2 class="disp">Tasks</h2><span class="disp" style="font-size:20px;color:var(--sec)" id="taskcount"></span></div>
       <div id="tasklist"></div><button class="addt" id="addt">+ Add task</button><div class="scrim" id="scrim"></div>
@@ -220,14 +373,13 @@ function dashboard() {
       <div class="res" id="res"><div id="rows"></div><div class="fade"></div></div>
       <div class="more"><button id="moreBtn" aria-label="Show more results"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div></section>
   </div></main>`;
-  wireHeader();
+  wireTitlebar();
   if ($("endq")) $("endq").onclick = async () => { await call("end_quiet"); shown = ""; refresh(); };
-  seg($("view"), view === "day" ? 1 : 0, (i) => { view = i ? "day" : "now"; drawDay(); });
+  seg($("view"), view === "day" ? 1 : 0, (i) => { view = i ? "day" : "now"; $("lanes").classList.remove("ready"); drawDay(); requestAnimationFrame(() => requestAnimationFrame(() => $("lanes")?.classList.add("ready"))); });
   const card = $("taskcard");
   $("addt").onclick = () => { card.classList.add("open"); snd("open"); };
   $("scrim").onclick = () => { card.classList.remove("open"); snd("close"); };
   wireChips(card.querySelector(".sheet"), () => { card.classList.remove("open"); refresh(); });
-  // search
   let timer = 0, open = false;
   const res = $("res"), CLOSED = 56 * 2 + 38;
   res.style.height = CLOSED + "px";
@@ -237,40 +389,46 @@ function dashboard() {
   $("qtask").onchange = (e) => (qtask = e.target.value);
   search();
   update();
+  requestAnimationFrame(() => requestAnimationFrame(() => $("lanes")?.classList.add("ready")));
 }
 
 async function search() {
   const list = await call("search", { q: $("q")?.value || "" });
   const rows = $("rows");
   if (!rows) return;
-  rows.innerHTML = list.length ? list.map((r, i) => `<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}<small>${esc(r.detail)}</small></span><button class="btn" data-i="${i}">${r.open ? "Open" : "Add"}</button></div>`).join("") : '';
+  rows.innerHTML = list.map((r, i) => `<div class="qr"><span class="k">${esc(r.kind)}</span><span class="n">${esc(r.name)}<small>${esc(r.detail)}</small></span>${pb(r.pick ? "Pick" : "Add", { tone: "plan", icon: r.pick ? "search" : "plus", cls: "sm", attrs: `data-i="${i}"` })}</div>`).join("");
   rows.querySelectorAll("[data-i]").forEach((b) => b.onclick = async () => {
     const r = list[+b.dataset.i];
-    if (r.open) { call("open_url", { url: r.open }); return; }
-    if (!qtask || b.classList.contains("done")) return;
+    if (!qtask) { showToast("Add a task first"); return; }
+    if (r.pick) { snd("open"); call("open_picker", { url: r.pick, task: qtask }); return; }
+    if (b.classList.contains("done")) return;
     await call("attach", { id: qtask, resource: r.resource });
-    b.textContent = "Added"; b.classList.add("done"); burst(b); snd("add");
+    b.querySelector(".lb").textContent = "Added"; b.classList.add("done"); burst(b); snd("add");
   });
 }
+on("picked", (m) => {
+  const t = S?.tasks.find((x) => x.id === m.task);
+  showToast(`Added to ${t ? t.title : "your task"}: ${m.title}`);
+  burst($("q")); snd("add");
+  refresh();
+});
 
 // Update the dashboard in place so animations keep running.
 function update() {
-  updateHeader();
+  updateTitlebar();
   const st = S.stats;
-  // Level
   const lvn = $("lvn");
   if (lvn.textContent && +lvn.textContent < st.level) { lvn.classList.remove("up"); void lvn.offsetWidth; lvn.classList.add("up"); burst(lvn); snd("done"); }
   lvn.textContent = st.level;
   $("xpb").style.width = (st.xp / 200) * 100 + "%";
   $("xpt").textContent = st.xp + " / 200 XP";
-  const areas = Object.entries(st.area_xp || {}).sort((a, b) => b[1] - a[1]).slice(0, 3), mx = Math.max(1, ...areas.map((a) => a[1]));
+  const areas = Object.entries(st.area_xp || {}).filter(([n]) => !["Fun", "Rest", "Life"].includes(n)).sort((a, b) => b[1] - a[1]).slice(0, 3), mx = Math.max(1, ...areas.map((a) => a[1]));
   const cols = ["var(--plan)", "var(--coral)", "var(--fun)"];
-  $("areas").innerHTML = areas.map(([n, v], i) => `<div class="ar"><small>${esc(n)}<b>${v}</b></small><div class="b"><i style="width:${(v / mx) * 100}%;background:${cols[i]}"></i></div></div>`).join("");
-  $("learned").innerHTML = `<span>Attention span <b>${Math.round(S.profile.attention)} min</b></span><span>Sleep <b>about ${hm(S.profile.sleep)}</b></span>${S.paused ? "<span><b>Paused</b></span>" : ""}`;
-  // Tasks
+  $("areas").innerHTML = areas.map(([n, v], i) => `<div class="ar" title="${esc(n)}"><small>${esc(shortName(n))}<b>${v}</b></small><div class="b"><i style="width:${(v / mx) * 100}%;background:${cols[i]}"></i></div></div>`).join("");
+  $("learned").innerHTML = `<span>Focus span <b>${Math.round(S.profile.attention)} min</b></span><span>Sleep <b>about ${h12(S.profile.sleep)}</b></span>${S.paused ? "<span><b>Paused</b></span>" : ""}`;
   const list = $("tasklist");
   const have = new Map([...list.children].map((el) => [el.dataset.id, el]));
-  const work = S.tasks.filter((t) => t.kind === "deep" || t.kind === "small");
+  const work = S.tasks.filter(isWork);
   for (const t of S.tasks) {
     let el = have.get(t.id);
     if (!el) {
@@ -294,7 +452,6 @@ function update() {
   }
   for (const el of have.values()) el.remove();
   $("taskcount").textContent = S.tasks.filter((t) => t.done).length + " / " + S.tasks.length;
-  // Material target
   const sel = $("qtask");
   if (!qtask || !work.find((t) => t.id === qtask)) qtask = (work.find((t) => t.id === S.current) || work[0] || {}).id || null;
   sel.innerHTML = work.length ? work.map((t) => `<option value="${t.id}"${t.id === qtask ? " selected" : ""}>${esc(t.title)}</option>`).join("") : "<option>Add a task first</option>";
@@ -309,22 +466,30 @@ const segEls = [];
 function drawDay() {
   if (!$("plan")) return;
   const now = S.now, local = (m) => m + S.offset;
-  const base = Math.floor(local(now - 240) / 1440) * 1440 - S.offset; // local midnight of the planning day, in epoch minutes
+  const base = Math.floor(local(now - 240) / 1440) * 1440 - S.offset;
   const wake = base + S.profile.wake, sleep = base + (S.profile.sleep < 12 * 60 ? S.profile.sleep + 1440 : S.profile.sleep);
   let [a, z] = view === "day" ? [wake, Math.max(sleep, wake + 600)] : [now - 90, now + 270];
   if (view === "now" && S.plan_start && S.plan_start > a && S.plan_start < now) a = Math.max(a, S.plan_start - 30);
   if (view === "now") z = a + 360;
   const P = (t) => ((t - a) / (z - a)) * 100;
-  const pl = $("plan");
-  pl.innerHTML = S.tasks.filter((t) => t.start).map((t) => { const len = t.kind === "anchor" || t.kind === "rest" ? Math.min(t.mins, 45) : t.mins; return `<div class="blk ${t.kind === "deep" || t.kind === "small" ? "p" : "f"}${t.done ? " done" : ""}" style="left:${P(t.start)}%;width:${Math.max(0.5, P(t.start + len) - P(t.start))}%" title="${esc(t.title)}">${esc(t.title)}</div>`; }).join("");
+  const cur = S.current;
+  $("plan").innerHTML = S.tasks.filter((t) => t.start).map((t) => { const len = t.kind === "anchor" || t.kind === "rest" ? Math.min(t.mins, 45) : t.mins; return `<div class="blk ${isWork(t) ? "p" : "f"}${t.done ? " done" : ""}${t.id === cur && !t.done ? " cur" : ""}" style="left:${P(t.start)}%;width:${Math.max(0.5, P(t.start + len) - P(t.start))}%" title="${esc(t.title)}">${esc(t.title)}</div>`; }).join("");
   const act = $("act");
-  S.segments.forEach((s, i) => { let el = segEls[i]; if (!el || !el.isConnected) { el = document.createElement("div"); act.appendChild(el); segEls[i] = el; } el.className = "sg " + s.state; el.style.left = P(s.t0) + "%"; el.style.width = Math.max(0.2, P(s.t1) - P(s.t0)) + "%"; });
+  S.segments.forEach((s, i) => {
+    let el = segEls[i];
+    if (!el || !el.isConnected) { el = document.createElement("div"); act.appendChild(el); segEls[i] = el; }
+    const live = i === S.segments.length - 1 && s.t1 >= now;
+    el.className = "sg " + s.state + (live ? " live" : "");
+    el.style.left = P(s.t0) + "%";
+    // The live segment is drawn to where it will be at the next tick and grows there smoothly.
+    el.style.width = Math.max(0.8, P(live ? Math.max(s.t1, now + 0.25) : s.t1) - P(s.t0)) + "%";
+  });
   document.querySelectorAll("#lanes .tick").forEach((t) => t.remove());
   for (const t of S.stats.came_back || []) { const i = document.createElement("i"); i.className = "tick"; i.style.left = P(t) + "%"; $("lanes").appendChild(i); }
-  $("needle").style.left = Math.max(0, Math.min(100, P(now))) + "%";
+  $("needle").style.left = Math.max(0, Math.min(100, P(now + 0.25))) + "%";
   const step = z - a <= 480 ? 60 : z - a <= 900 ? 120 : 180;
   let ax = "";
-  for (let t = Math.ceil((a + 20 + S.offset) / step) * step - S.offset; t < z - 15; t += step) ax += `<span style="left:${P(t)}%">${hm(t + S.offset)}</span>`;
+  for (let t = Math.ceil((a + 20 + S.offset) / step) * step - S.offset; t < z - 15; t += step) ax += `<span style="left:${P(t)}%">${h12(t + S.offset).replace(":00", "")}</span>`;
   $("axis").innerHTML = ax;
   const on = S.stats.on_plan_min;
   $("onplan").innerHTML = `${dur(on)}<small>on plan</small>`;
@@ -332,26 +497,26 @@ function drawDay() {
   $("stD").textContent = S.stats.drift_min + "M";
   $("stC").textContent = (S.stats.came_back || []).length;
   const next = S.tasks.find((t) => !t.done && t.id !== S.current);
-  $("stN").textContent = next ? next.title + (next.start ? " " + hm(Math.max(next.start, now) + S.offset) : "") : "Nothing left";
+  $("stN").textContent = next ? next.title + (next.start ? " " + h12(Math.max(next.start, now) + S.offset) : "") : "Nothing left";
 }
 
 // ---------- Evening ----------
 function evening() {
   const items = (S.unsorted || []).map(([item, title, mins], i) => ({ item, title, mins, c: ["var(--plan)", "var(--coral)", "var(--fun)"][i % 3] }));
   const mainT = S.tasks.find((t) => t.main);
-  app.innerHTML = header() + `<main class="flow"><h2 class="disp">Looking back</h2>
+  const ended = S.screen === "evening";
+  app.innerHTML = titlebar() + `<main class="flow"><h2 class="disp">Looking back</h2>
     <p style="font-size:18px;margin:0">On plan for <b>${dur(S.stats.on_plan_min).toLowerCase()}</b>. You came back <b>${(S.stats.came_back || []).length}</b> times${mainT ? `, and your main task is ${mainT.done ? "done" : "still open"}` : ""}.</p>
-    <div${items.length ? "" : ' hidden'}><div class="lbl" style="margin-top:28px">Sort a few things</div>
+    <div${items.length ? "" : " hidden"}><div class="lbl" style="margin-top:28px">Sort a few things</div>
     <div class="stack" id="stack"></div>
-    <div class="sortbar"><button class="btn" id="distr">← Distraction</button><span>Was it helpful or a distraction?</span><button class="btn" id="useful">Useful →</button></div></div>
+    <div class="sortbar">${pb("Distraction", { tone: "ghost", icon: "left", left: true, cls: "sm", id: "distr" })}<span>Was it helpful or a distraction?</span>${pb("Useful", { tone: "plan", cls: "sm", id: "useful" })}</div></div>
     ${S.sparks.length ? `<div class="lbl" style="margin-top:28px">Sparks</div>${S.sparks.map(([t, s]) => `<div class="spark">${esc(s)}<small>${new Date(t * 60000).toLocaleDateString()}</small></div>`).join("")}` : ""}
-    <div class="lbl" style="margin-top:28px">Tomorrow</div><p style="margin:0">${esc(S.tasks.filter((t) => !t.done && (t.kind === "deep" || t.kind === "small")).map((t) => t.title).join(", ") || "Nothing left over")}</p>
-    <div class="foot"><button class="btn txt" id="backday">Back to today</button><button class="btn pri" id="tomorrow">Set up tomorrow</button></div></main>`;
-  wireHeader();
+    <div class="lbl" style="margin-top:28px">Tomorrow</div><p style="margin:0">${esc(S.tasks.filter((t) => !t.done && isWork(t)).map((t) => t.title).join(", ") || "Nothing left over")}</p>
+    <div class="foot">${ended ? "<span></span>" : pb("Back to today", { tone: "ghost", icon: "left", left: true, id: "backday" })}${pb("Set up tomorrow", { id: "tomorrow" })}</div></main>`;
+  wireTitlebar();
   const stack = $("stack");
-  let cards = [];
   stack.innerHTML = '<div class="done-msg">All sorted</div>';
-  cards = items.map((x) => { const d = document.createElement("div"); d.className = "sc"; d.style.background = x.c; d.innerHTML = `<b class="disp">${esc(x.title)}</b><small>${x.mins} min</small><span class="stamp"></span>`; d.dataset.item = x.item; stack.appendChild(d); return d; });
+  const cards = items.map((x) => { const d = document.createElement("div"); d.className = "sc"; d.style.background = x.c; d.innerHTML = `<b class="disp">${esc(x.title)}</b><small>${x.mins} min</small><span class="stamp"></span>`; d.dataset.item = x.item; stack.appendChild(d); return d; });
   const lay = () => cards.forEach((c, i) => { c.style.zIndex = 10 - i; c.style.transform = i ? `translateY(${i * 8}px) scale(${1 - i * 0.04})` : "none"; c.style.opacity = i > 2 ? 0 : 1; });
   const fling = (dir, btn) => { const c = cards.shift(); if (!c) return; c.style.transform = `translateX(${dir * 120}%) rotate(${dir * 10}deg)`; c.style.opacity = 0; if (dir > 0) burst(btn || $("useful")); snd(dir > 0 ? "useful" : "trash"); call("sort", { item: c.dataset.item, useful: dir > 0 }); setTimeout(() => c.remove(), 300); lay(); };
   lay();
@@ -361,18 +526,18 @@ function evening() {
   stack.addEventListener("pointerdown", (e) => { sc = cards[0]; if (!sc || !sc.contains(e.target)) return; sx = e.clientX; sc.style.transition = "none"; sc.setPointerCapture(e.pointerId); });
   stack.addEventListener("pointermove", (e) => { if (sx === null) return; const dx = e.clientX - sx; sc.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`; const s = sc.querySelector(".stamp"); s.textContent = dx > 0 ? "Useful" : "Distraction"; s.style.opacity = Math.min(1, Math.abs(dx) / 80); });
   stack.addEventListener("pointerup", (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; sc.style.transition = ""; if (Math.abs(dx) > 80) fling(Math.sign(dx), $("useful")); else { sc.style.transform = "none"; sc.querySelector(".stamp").style.opacity = 0; } });
-  $("backday").onclick = () => { shown = ""; draw(S.screen); };
+  if ($("backday")) $("backday").onclick = () => { snd("tap"); shown = ""; draw(S.screen); };
   $("tomorrow").onclick = async () => { await call("new_day"); snd("chime"); shown = ""; refresh(); };
 }
 
 // ---------- Claim card inside the app ----------
 const claimEl = document.createElement("div");
 claimEl.className = "claim";
-claimEl.innerHTML = `<span class="vb">${VICTORY}</span><div><b class="disp" id="claimT"></b><small id="claimS"></small></div><button class="btn txt" id="claimNo">Not yet</button><button class="btn pri" id="claimYes">Claim</button>`;
+claimEl.innerHTML = `<span class="vb">${VICTORY}</span><div><b class="disp" id="claimT"></b><small id="claimS"></small></div>${pb("Not yet", { tone: "ghost", icon: "", id: "claimNo", cls: "sm" })}${pb("Claim", { tone: "plan", icon: "check", id: "claimYes", cls: "sm" })}`;
 document.body.appendChild(claimEl);
 let claimTask = null;
 on("claim", (m) => { claimTask = m.task; $("claimT").textContent = m.title + " done"; $("claimS").textContent = m.detail; claimEl.classList.add("show"); snd("open"); });
-$("claimYes").onclick = async (e) => { burst(e.currentTarget); snd("done"); const xp = await call("set_done", { id: claimTask, done: true }); if (xp) gain(xp); setTimeout(() => claimEl.classList.remove("show"), 420); refresh(); };
+$("claimYes").onclick = async (e) => { burst(e.currentTarget); snd("done"); const xp = await call("claim", { task: claimTask }); if (xp) gain(xp); setTimeout(() => claimEl.classList.remove("show"), 420); refresh(); };
 $("claimNo").onclick = () => { claimEl.classList.remove("show"); snd("close"); };
 
 // ---------- Router ----------
@@ -387,15 +552,17 @@ function draw(screen) {
 }
 async function refresh() {
   S = await call("state");
-  if (shown === "evening") return;
+  if (shown === "evening" && S.screen === "day") return;
   if (S.screen !== shown) draw(S.screen);
   else if (shown === "day") update();
   else if (shown === "morning") morning();
 }
 on("state", (st) => {
   S = st;
+  const bs = $("bstat");
+  if (bs) { bs.classList.toggle("on", S.browser); bs.innerHTML = `<i></i>${S.browser ? "Browser connected" : "Waiting for the browser"}`; }
   if (shown === "day") update();
-  else if (S.screen !== shown && shown !== "evening" && shown !== "onboarding") draw(S.screen);
-  else updateHeader();
+  else if (S.screen !== shown && shown !== "onboarding" && !(shown === "evening" && S.screen === "day")) draw(S.screen);
+  else updateTitlebar();
 });
 refresh();

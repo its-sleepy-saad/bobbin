@@ -125,8 +125,11 @@
       .row{display:flex;gap:8px;align-items:center}
       button{border:0;border-radius:999px;font:inherit;font-size:15px;cursor:pointer;min-height:44px;padding:0 16px;transition:transform .15s cubic-bezier(.32,.72,0,1)}
       button:active{transform:scale(.96)}
-      .pri{flex:1;background:#f2806e;color:#1b1b1d;font-weight:600}
-      .sec{background:transparent;color:#aeada9}
+      .pri{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f2f1ee;color:#1b1b1d;font-weight:600;padding:0 5px 0 18px}
+      .pri .ic{width:34px;height:34px;border-radius:50%;background:#f2806e;display:grid;place-items:center;flex:none;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+      .pri .ic svg{width:17px;height:17px}
+      .pri:hover .ic{transform:translateX(2px)}
+      .sec{background:#2a2a2e;color:#f2f1ee}
       input{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#161618;color:#f2f1ee;margin-bottom:12px}
       .ask{position:fixed;left:50%;top:16px;transform:translate(-50%,-140%);background:#8b8ef6;color:#1b1b1d;border-radius:999px;padding:6px 6px 6px 16px;display:flex;gap:6px;align-items:center;font-size:15px;font-weight:600;transition:transform .3s cubic-bezier(.32,.72,0,1)}
       .ask.show{transform:translate(-50%,0)}
@@ -188,12 +191,12 @@
     closeCard();
     const c = document.createElement("div");
     c.className = "card";
-    c.innerHTML = `<span class="kind"></span><h3></h3><p></p>${input ? '<input placeholder="One line is enough">' : ""}<div class="row"><button class="pri"></button><button class="sec"></button></div>`;
+    c.innerHTML = `<span class="kind"></span><h3></h3><p></p>${input ? '<input placeholder="One line is enough">' : ""}<div class="row"><button class="sec"></button><button class="pri"><span class="lb"></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#1b1b1d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button></div>`;
     c.querySelector(".kind").textContent = label;
     c.querySelector(".kind").style.background = KIND_COLOR[kind] || COLORS.plan;
     c.querySelector("h3").textContent = title;
     c.querySelector("p").textContent = body;
-    c.querySelector(".pri").textContent = primary;
+    c.querySelector(".pri .lb").textContent = primary;
     const sec = c.querySelector(".sec");
     if (secondary) sec.textContent = secondary; else sec.remove();
     c.querySelector(".pri").onclick = (e) => onPrimary(e.currentTarget, c.querySelector("input")?.value || "");
@@ -236,6 +239,12 @@
       if (v) { v.currentTime = m.to; if (m.play) v.play().catch(() => {}); }
       return;
     }
+    if (m.type === "rewind") {
+      const v = document.querySelector("video");
+      if (v) { v.currentTime = Math.max(0, v.currentTime - (m.secs || 120)); v.play().catch(() => {}); }
+      return;
+    }
+    if (m.type === "pause") { document.querySelector("video")?.pause(); return; }
     if (m.type === "close") { closeCard(); return; }
     if (m.type === "breath") { breath(m.text); return; }
     if (m.type === "ask") { ask(m); reply(true); return; }
