@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Bobbin adapts to you</title>
+<meta name="description" content="Every answer, pause and late night tunes Bobbin to how you actually work.">
+<link rel="icon" href="img/icon.png">
+<script>(function(){var t,r=document.documentElement;try{t=new URLSearchParams(location.search).get("theme")||sessionStorage.getItem("bobbin.site.theme")}catch(e){}r.dataset.bt=t==="dark"?"dark":"light";if(!matchMedia("(prefers-reduced-motion: reduce)").matches)r.classList.add("rv-on")})()</script>
+<link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<style>
+.top{padding:clamp(20px,3vw,36px) 0 0}.top h1{font-size:clamp(44px,6vw,88px)}
+.top h1 em{font-style:normal;display:inline-block;position:relative}
+
+/* Instruments */
+.inst{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(28px,4vw,56px);align-items:center;padding:clamp(28px,4vw,52px)}
+.inst.rev{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.inst.rev>div:first-child{order:2}
+.ask.rev{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr)}.ask.rev>div:first-child{order:2}
+@media(max-width:860px){.inst,.inst.rev,.ask.rev{grid-template-columns:1fr}.inst.rev>div:first-child,.ask.rev>div:first-child{order:0}}
+.inst h2{font-size:clamp(40px,4.6vw,64px)}
+.inst .lead{margin-top:12px}
+.big{display:flex;align-items:baseline;gap:10px;font-size:clamp(96px,12vw,168px);line-height:.85}
+.big em{font-style:normal;font-size:.26em;color:var(--mute)}
+.big.flip{animation:flip .5s var(--hard)}
+@keyframes flip{40%{transform:translateY(-6px) scale(1.02)}}
+.keys{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.host{position:relative}
+.pop{position:absolute;right:0;top:0;font:700 32px "Barlow Condensed",sans-serif;pointer-events:none;animation:pop .9s var(--out) forwards}
+@keyframes pop{0%{opacity:0;transform:translateY(8px)}20%{opacity:1}100%{opacity:0;transform:translateY(-40px)}}
+.gauge{position:relative;height:14px;border-radius:7px;margin-top:26px}
+.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:linear-gradient(180deg,#ff7466,#ef3f2d);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transition:width .7s var(--hard)}
+.gauge em{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:linear-gradient(180deg,#fff,#d6d5d0);box-shadow:inset 0 -2px 0 rgba(0,0,0,.15),0 2px 6px rgba(0,0,0,.5);transition:left .7s var(--hard)}
+.gl{display:flex;justify-content:space-between;margin-top:10px;font:700 16px "Barlow Condensed",sans-serif;color:var(--mute)}
+.blocks{display:flex;gap:5px;height:56px;margin-top:26px}
+.blocks i{flex:1;border-radius:5px;background:linear-gradient(180deg,#9a9cf8,#7275e8);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transform-origin:bottom;animation:grow .5s var(--hard) both}
+.blocks i.off{background:var(--well);box-shadow:var(--wellsh);animation:none}
+@keyframes grow{from{transform:scaleY(.2)}}
+.nights{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;height:170px;margin-top:22px}
+.nights>.n{position:relative;border-radius:10px}
+.nights b{position:absolute;left:4px;right:4px;bottom:4px;border-radius:7px;background:linear-gradient(180deg,#f8d189,#eaae4a);box-shadow:inset 0 1px 0 rgba(255,255,255,.4);transition:top .7s var(--hard)}
+.nights small{position:absolute;left:0;right:0;bottom:-24px;text-align:center;font:700 14px "Barlow Condensed",sans-serif;color:var(--mute)}
+.nights .est{position:absolute;left:-6px;right:-6px;height:0;border-top:2px dashed var(--ink);transition:top .7s var(--hard);z-index:2}
+.nights .est span{position:absolute;right:0;top:-30px;font:700 16px "Barlow Condensed",sans-serif;background:var(--ink);color:var(--bg);border-radius:999px;padding:2px 10px}
+
+/* It asks: a video playing, and Bobbin's question over it */
+.ask{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:clamp(32px,5vw,72px);align-items:center}
+@media(max-width:860px){.ask{grid-template-columns:1fr}}
+.player{position:relative;aspect-ratio:16/10;border-radius:24px;overflow:hidden;background:#0c0c0e;box-shadow:var(--slab)}
+.scene{position:absolute;inset:0;transition:opacity .5s ease}
+.scene video,.lecv video{width:100%;height:100%;object-fit:cover;display:block}
+.vbar{position:absolute;left:18px;right:18px;bottom:16px;color:#f2f1ee;font-size:14px}
+.vbar .t{display:flex;justify-content:space-between;margin-bottom:8px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.vbar .tr{height:5px;border-radius:3px;background:rgba(255,255,255,.25)}
+.vbar .tr i{display:block;height:100%;border-radius:3px;background:#ff3b30;width:0}
+.askbar{position:absolute;z-index:3;left:50%;top:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 10px 10px 20px;border-radius:999px;background:linear-gradient(180deg,#2a2a30,#1e1e22);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -2px 0 rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.6),0 18px 36px -12px rgba(0,0,0,.8);color:#f2f1ee;white-space:nowrap;transition:transform .45s var(--hard),opacity .3s ease}
+.askbar span{font-weight:600;font-size:17px;margin-right:6px}
+.askbar .key3{height:42px;padding:0 18px;--q1:#3a3a41;--q2:#2a2a30;--qt:#f2f1ee}
+.askbar .pb{height:52px;--k1:#fbfaf7;--k2:#e1dfd9;--kt:#1b1b1d}
+.player.gone .askbar{transform:translate(-50%,-140%);opacity:0;pointer-events:none}
+.note{position:absolute;z-index:3;left:50%;top:22px;transform:translate(-50%,-140%);opacity:0;padding:12px 20px;border-radius:999px;background:linear-gradient(180deg,#9a9cf8,#7275e8);color:#1b1b1d;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 12px 24px -10px rgba(0,0,0,.7);transition:transform .45s var(--hard),opacity .3s ease;white-space:nowrap}
+.player.yes .note{transform:translate(-50%,0);opacity:1}
+.lecv{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .5s ease}
+.lecv video{object-fit:contain}
+.player.no .scene{opacity:0}.player.no .lecv{opacity:1}
+.redo{position:absolute;z-index:4;right:16px;bottom:52px;opacity:0;pointer-events:none;transition:opacity .3s ease}
+.player.yes .redo,.player.no .redo{opacity:1;pointer-events:auto}
+.redo.key3{height:40px;font-size:14px;--q1:#3a3a41;--q2:#2a2a30;--qt:#f2f1ee}
+@media(max-width:640px){.askbar{left:12px;right:12px;transform:none;flex-wrap:wrap;border-radius:22px;white-space:normal}.player.gone .askbar{transform:translateY(-140%)}.askbar span{width:100%}}
+
+/* The sleep dial, as in onboarding, lit like everything else */
+.start{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px,5vw,72px);align-items:center}
+@media(max-width:860px){.start{grid-template-columns:1fr}}
+.dialbox{padding:clamp(24px,3vw,36px);user-select:none;-webkit-user-select:none}
+.dial{position:relative;width:min(340px,100%);margin:0 auto}
+.dial svg{width:100%;height:auto;display:block;touch-action:none;overflow:visible}
+.dial .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.dial .mid b{font-size:44px;line-height:1}
+.dial .mid span{color:var(--mute);font-size:14px}
+.hd{cursor:grab;outline:none}.hd.grab{cursor:grabbing}
+.hd .k{transition:r .2s var(--out)}.hd.grab .k,.hd:focus-visible .k{r:23px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:440px;margin:22px auto 0}
+.tile{border-radius:16px;padding:12px 14px 12px;text-align:center;color:#1b1b1d;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -3px 0 rgba(0,0,0,.12),0 1px 0 1px rgba(0,0,0,.2),0 10px 20px -10px rgba(0,0,0,.6)}
+.tile small{font-size:13px;font-weight:500;opacity:.75}
+.tile b{display:block;font-size:34px;line-height:1.05}
+.ampm{display:flex;justify-content:center;gap:6px;margin-top:8px}
+.ampm button{height:28px;padding:0 12px;border:0;border-radius:999px;font:600 13px Barlow,sans-serif;color:#1b1b1d;background:rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 0 rgba(0,0,0,.15);transition:box-shadow .2s var(--io),transform .2s var(--io),background .2s}
+.ampm button.on{background:#1b1b1d;color:#fff;box-shadow:inset 0 2px 4px rgba(0,0,0,.5);transform:translateY(1px)}
+.end{text-align:center}
+.end .wrap{display:flex;flex-direction:column;align-items:center;gap:32px}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="./"><b class="disp">Bobbin</b><span class="dots" aria-hidden="true"><i style="background:var(--fun)"></i><i style="background:var(--plan)"></i><i style="background:var(--coral)"></i></span></a>
+  <div class="navr"><a class="t" href="learn.html" aria-current="page">How it learns</a><button class="key3 theme" id="theme" aria-label="Light or dark"></button><a class="pb sm dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download</span><span class="ic" data-i="down"></span></a></div>
+</div></nav>
+
+<header class="sec top"><div class="wrap"><h1 class="disp">It <em class="c-plan">adapts,</em> so you get <em class="c-coral">control.</em></h1></div></header>
+
+<section class="sec"><div class="wrap"><div class="slab inst">
+  <div><h2 class="disp">When to <span class="c-coral">step</span> in</h2>
+    <div class="keys"><button class="key3" id="sooner">Switch <b>sooner</b></button><button class="key3" id="later">This is fine <b>later</b></button></div></div>
+  <div class="host"><div class="big num" id="lim">1:30</div>
+    <div class="gauge well"><i id="gi"></i><em id="ge"></em></div><div class="gl"><span>0:45</span><span>You set 1:30</span><span>4:30</span></div></div>
+</div></div></section>
+
+<section class="sec"><div class="wrap"><div class="slab inst rev">
+  <div><h2 class="disp">How long you <span class="c-plan">focus</span></h2>
+    <div class="keys"><button class="key3" id="keep">Keep going <b>+2</b></button><button class="key3" id="still">I'm still here <b>+3</b></button></div></div>
+  <div class="host"><div class="big num" id="foc">25<em>MIN</em></div><div class="blocks" id="blocks"></div></div>
+</div></div></section>
+
+<section class="sec"><div class="wrap"><div class="slab inst">
+  <div><h2 class="disp">When you <span class="c-fun">sleep</span></h2>
+    <div class="keys"><button class="key3" id="late">Another late night</button><button class="key3" id="early">An early one</button></div></div>
+  <div class="host"><div class="big num" id="bed">11:40<em>PM</em></div><div class="nights" id="nights"></div><div style="height:26px"></div></div>
+</div></div></section>
+
+<section class="sec"><div class="wrap ask rev">
+  <div><h2 class="disp">Not sure? <span class="c-plan">It asks.</span></h2></div>
+  <div class="player tilt" id="player">
+    <div class="scene"><video id="alps" muted loop playsinline preload="none" poster="media/alps.webp" data-src="media/alps.mp4" aria-label="Swiss Alps, a hiking video"></video></div>
+    <div class="lecv"><video id="lect" muted loop playsinline preload="none" poster="media/lecture.webp" data-src="media/lecture.mp4" aria-label="MIT OpenCourseWare: Reinforcement learning, from 21:52"></video></div>
+    <div class="vbar"><div class="t"><span id="vt">Swiss Alps</span><span class="num" id="vtime">4:12</span></div><div class="tr"><i id="vtr"></i></div></div>
+    <div class="askbar" id="askbar"><span>Is this for RL Lecture?</span><button class="key3" id="ayes">Yes</button><button class="pb" id="ano"><span>No, switch</span><span class="ic" data-i="right"></span></button></div>
+    <div class="note">Counted as RL Lecture</div>
+    <button class="key3 redo" id="redo">Ask again</button>
+  </div>
+</div></section>
+
+<section class="sec"><div class="wrap start">
+  <div><h2 class="disp">Starts with what you <span class="c-fun">tell it.</span></h2></div>
+  <div class="slab dialbox tilt">
+    <div class="dial"><svg id="dial" viewBox="0 0 300 300" aria-label="Sleep window"></svg><div class="mid"><b class="disp" id="slp"></b><span>sleep</span></div></div>
+    <div class="tiles"><div class="tile" style="background:linear-gradient(180deg,#a3a5fa,#7f83f1)"><small>Bedtime</small><b class="disp" id="bedT"></b><div class="ampm" data-k="sleep"><button>AM</button><button>PM</button></div></div><div class="tile" style="background:linear-gradient(180deg,#f9d48f,#f0ac45)"><small>Wake up</small><b class="disp" id="wakeT"></b><div class="ampm" data-k="wake"><button>AM</button><button>PM</button></div></div></div>
+  </div>
+</div></section>
+
+<section class="sec end"><div class="wrap">
+  <h2 class="disp">Let it <span class="c-plan">adapt</span> to you.</h2>
+  <a class="pb dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download for Windows</span><span class="ic" data-i="down"></span></a>
+</div></section>
+
+<script type="module">
+import { snd, hard, reduce, smoothScroll, reveal } from "./js/site.js";
+const $ = (id) => document.getElementById(id);
+reveal();
+function roll(el, a, b, fmt, D = 700) {
+  const t0 = performance.now();
+  el.classList.remove("flip"); void el.offsetWidth; el.classList.add("flip");
+  const step = (now) => { const k = Math.min(1, (now - t0) / D); el.innerHTML = fmt(a + (b - a) * hard(k)); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function pop(host, text, color) { const p = document.createElement("span"); p.className = "pop"; p.textContent = text; p.style.color = color; host.appendChild(p); setTimeout(() => p.remove(), 900); }
+
+// When to step in: Switch makes it 5% sooner, "This is fine" 15% later, kept between half and triple what you set.
+const LO = 45, HI = 270; let lim = 90;
+const clock = (s) => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const placeG = () => { const k = ((lim - LO) / (HI - LO)) * 100 + "%"; $("gi").style.width = k; $("ge").style.left = k; };
+placeG();
+function setLim(n) { const a = lim; lim = Math.max(LO, Math.min(HI, n)); roll($("lim"), a, lim, clock); placeG(); }
+$("sooner").onclick = () => { setLim(lim * .95); pop($("lim").parentNode, "SOONER", "var(--drift)"); };
+$("later").onclick = () => { setLim(lim * 1.15); pop($("lim").parentNode, "LATER", "var(--ink)"); };
+
+// Focus: each block is five minutes.
+let foc = 25;
+const drawBlocks = () => { const on = Math.round(foc / 5); $("blocks").innerHTML = Array.from({ length: 18 }, (_, i) => `<i class="${i < on ? "" : "off"}" style="animation-delay:${i * 18}ms"></i>`).join(""); };
+drawBlocks();
+function addFoc(n) { const a = foc; foc = Math.min(90, foc + n); roll($("foc"), a, foc, (v) => `${Math.round(v)}<em>MIN</em>`); drawBlocks(); pop($("foc").parentNode, "+" + n, "var(--plan)"); }
+$("keep").onclick = () => addFoc(2);
+$("still").onclick = () => addFoc(3);
+
+// Sleep: seven nights of when the PC went quiet; Bobbin's estimate sits in their middle.
+const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
+let nights = [1400, 1420, 1395, 1445, 1410, 1460, 1405];
+const span = [1260, 1620];
+const hy = (m) => 100 - ((m - span[0]) / (span[1] - span[0])) * 100;
+const avg = () => nights.reduce((a, b) => a + b, 0) / nights.length;
+const t12 = (m) => { m = Math.round(m / 5) * 5 % 1440; const h = Math.floor(m / 60) % 12 || 12; return `${h}:${String(m % 60).padStart(2, "0")}<em>${m < 720 ? "AM" : "PM"}</em>`; };
+$("nights").innerHTML = nights.map((_, i) => `<div class="n well"><b></b><small>${DAYS[i]}</small></div>`).join("") + `<div class="est" id="est"><span>Bobbin's guess</span></div>`;
+const drawNights = () => { $("nights").querySelectorAll("b").forEach((b, i) => (b.style.top = hy(nights[i]) + "%")); $("est").style.top = hy(avg()) + "%"; };
+drawNights();
+function night(m) { const a = avg(); nights = nights.slice(1).concat(m); drawNights(); roll($("bed"), a, avg(), t12); }
+$("late").onclick = () => { night(1500 + Math.random() * 60); };
+$("early").onclick = () => { night(1320 + Math.random() * 40); };
+
+// It asks: a video plays; Yes counts it, No closes it and opens the lecture.
+const pl = $("player");
+let vt = 252, vtick = 0, cx = 0;
+const vclock = () => { $("vtime").textContent = clock(vt); $("vtr").style.width = (vt / 900) * 100 + "%"; };
+function playVideo() { clearInterval(vtick); vtick = setInterval(() => { vt = vt >= 900 ? 0 : vt + 1; vclock(); }, 1000); vclock(); }
+playVideo();
+// Load the two clips when the player is near the screen; play the Alps while it is visible.
+new IntersectionObserver(([e], o) => { if (!e.isIntersecting) return; o.disconnect(); ["alps", "lect"].forEach((id) => { const v = $(id); v.src = v.dataset.src; v.preload = "auto"; }); if (!reduce) $("alps").play().catch(() => {}); }, { rootMargin: "300px 0px" }).observe(pl);
+$("ayes").onclick = () => { pl.classList.remove("no"); pl.classList.add("gone", "yes"); };
+$("ano").onclick = () => { clearInterval(vtick); pl.classList.remove("yes"); pl.classList.add("gone", "no"); $("vt").textContent = "MIT OpenCourseWare: Reinforcement learning"; $("alps").pause(); const lt = $("lect"); lt.currentTime = 0; lt.play().catch(() => {}); $("vtime").textContent = "21:52"; $("vtr").style.width = "31.8%"; };
+$("redo").onclick = () => { pl.classList.remove("gone", "yes", "no"); $("vt").textContent = "Swiss Alps"; $("lect").pause(); $("alps").play().catch(() => {}); vt = 252; playVideo(); };
+
+// The sleep dial: drag the moon (bedtime) and the sun (wake up). 12 hours on the face, AM or PM on each time.
+const st = { sleep: 25, wake: 400 }; // 12:25 AM to 6:40 AM
+const h12 = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60) % 12 || 12; return `${h}:${String(m % 60).padStart(2, "0")}`; };
+(function dial() {
+  const svg = $("dial"), C = 150, R = 118;
+  const ang = (m) => ((m % 720) / 720) * 2 * Math.PI - Math.PI / 2;
+  const pt = (m, r = R) => [C + r * Math.cos(ang(m)), C + r * Math.sin(ang(m))];
+  let tk = "";
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * Math.PI - Math.PI / 2, hr = i % 2 === 0, r1 = hr ? 88 : 94; tk += `<line x1="${C + r1 * Math.cos(a)}" y1="${C + r1 * Math.sin(a)}" x2="${C + 100 * Math.cos(a)}" y2="${C + 100 * Math.sin(a)}" stroke="var(--mute)" stroke-width="${hr ? 2.4 : 1.2}" stroke-linecap="round"/>`; }
+  const nums = Array.from({ length: 12 }, (_, i) => { const h = i || 12, a = (i / 12) * 2 * Math.PI - Math.PI / 2; return `<text x="${C + 72 * Math.cos(a)}" y="${C + 72 * Math.sin(a) + 5}" text-anchor="middle" font-family="Barlow" font-size="${i % 3 ? 13 : 17}" font-weight="${i % 3 ? 500 : 700}" fill="var(--${i % 3 ? "mute" : "sec"})">${h}</text>`; }).join("");
+  const sun = '<circle r="4.5" fill="#1b1b1d"/>' + [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const a = (i * Math.PI) / 4; return `<line x1="${7.5 * Math.cos(a)}" y1="${7.5 * Math.sin(a)}" x2="${10 * Math.cos(a)}" y2="${10 * Math.sin(a)}" stroke="#1b1b1d" stroke-width="2" stroke-linecap="round"/>`; }).join("");
+  svg.innerHTML = `<defs>
+      <linearGradient id="arcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6a8fb"/><stop offset="1" stop-color="#7377ea"/></linearGradient>
+      <radialGradient id="knob" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4d3ce"/></radialGradient>
+      <filter id="lift" filterUnits="userSpaceOnUse" x="-40" y="-40" width="380" height="380"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity=".45"/></filter>
+    </defs>
+    <circle cx="150" cy="150" r="118" fill="none" stroke="var(--well)" stroke-width="30"/>
+    <circle cx="150" cy="150" r="133" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1"/>
+    <circle cx="150" cy="150" r="103" fill="var(--s2)" stroke="rgba(255,255,255,.06)"/>
+    <path id="arc" fill="none" stroke="url(#arcg)" stroke-width="26" stroke-linecap="round" filter="url(#lift)"/>${tk}${nums}
+    <g class="hd" id="hBed" tabindex="0" data-h="sleep" role="slider" aria-label="Bedtime" filter="url(#lift)"><circle class="k" r="19" fill="url(#knob)"/><path d="M4 -7a8 8 0 1 0 4 12a6.5 6.5 0 1 1 -4 -12z" fill="#1b1b1d"/></g>
+    <g class="hd" id="hWake" tabindex="0" data-h="wake" role="slider" aria-label="Wake up" filter="url(#lift)"><circle class="k" r="19" fill="url(#knob)"/>${sun}</g>`;
+  let drag = null, raf = 0, pend = null;
+  const ampm = [...document.querySelectorAll(".ampm")];
+  const draw = () => {
+    const spanM = (((st.wake - st.sleep) % 1440) + 1440) % 1440, face = (((st.wake % 720) - (st.sleep % 720)) % 720 + 720) % 720;
+    const [x1, y1] = pt(st.sleep), [x2, y2] = pt(st.wake);
+    $("arc").setAttribute("d", face < 1 ? "" : `M${x1} ${y1} A118 118 0 ${face > 360 ? 1 : 0} 1 ${x2} ${y2}`);
+    $("hBed").setAttribute("transform", `translate(${x1} ${y1})`); $("hWake").setAttribute("transform", `translate(${x2} ${y2})`);
+    $("slp").textContent = Math.floor(spanM / 60) + "H" + (spanM % 60 ? " " + String(spanM % 60).padStart(2, "0") + "M" : "");
+    $("bedT").textContent = h12(st.sleep); $("wakeT").textContent = h12(st.wake);
+    ampm.forEach((g) => { const pm = st[g.dataset.k] >= 720; g.children[0].classList.toggle("on", !pm); g.children[1].classList.toggle("on", pm); });
+  };
+  ampm.forEach((g) => [...g.children].forEach((b, i) => (b.onclick = () => { const k = g.dataset.k, pm = st[k] >= 720; if (pm !== !!i) { st[k] = (st[k] + 720) % 1440; draw(); } })));
+  svg.addEventListener("pointerdown", (e) => { const h = e.target.closest(".hd"); if (!h) return; drag = h.dataset.h; h.classList.add("grab"); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => {
+    if (!drag) return; pend = e;
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0; const r = svg.getBoundingClientRect(), x = ((pend.clientX - r.left) / r.width) * 300 - C, y = ((pend.clientY - r.top) / r.height) * 300 - C;
+      let a = Math.atan2(y, x) + Math.PI / 2; if (a < 0) a += 2 * Math.PI;
+      const pos = Math.round((a / (2 * Math.PI)) * 720) % 720, old = st[drag], oldPos = old % 720;
+      let half = old >= 720 ? 1 : 0;
+      if (Math.abs(pos - oldPos) > 360) half ^= 1;
+      const m = half * 720 + pos;
+      if (m !== old) { st[drag] = m; draw(); }
+    });
+  });
+  const end = () => { if (!drag) return; svg.querySelectorAll(".hd").forEach((h) => h.classList.remove("grab")); drag = null; };
+  svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+  svg.addEventListener("keydown", (e) => { const h = e.target.closest(".hd"); if (!h) return; const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 15 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -15 : 0; if (!d) return; e.preventDefault(); st[h.dataset.h] = (st[h.dataset.h] + d + 1440) % 1440; draw(); });
+  draw();
+})();
+</script>
+</body>
+</html>

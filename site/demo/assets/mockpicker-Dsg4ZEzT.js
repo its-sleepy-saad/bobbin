@@ -1,0 +1,30 @@
+import{I as n,e as x,b as w}from"./fx-BdI9Ggn1.js";const M=`
+.pk{position:fixed;z-index:80;width:min(500px,calc(100vw - 32px));display:flex;flex-direction:column;background:var(--card);border-radius:20px;box-shadow:0 0 0 1px var(--line),0 12px 24px rgba(0,0,0,.14),0 32px 64px rgba(0,0,0,.18);transform-origin:right center;opacity:0;transform:scale(.96) translateX(8px);transition:opacity .2s ease,transform .24s cubic-bezier(.32,.72,0,1)}
+.pk.show{opacity:1;transform:none}
+.pk::after{content:"";position:absolute;right:-7px;top:var(--ay,50%);width:14px;height:14px;margin-top:-7px;background:var(--card);transform:rotate(45deg);box-shadow:1px -1px 0 var(--line)}
+.pkh{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-bottom:1px solid var(--line)}
+.pkh .si{width:34px;height:34px;border-radius:50%;background:var(--plan);color:#1b1b1d;display:grid;place-items:center;flex:none}.pkh .si svg{width:17px;height:17px}
+.pkh b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pkh .st{font-size:13px;color:var(--sec);background:var(--raise);border-radius:999px;padding:3px 10px}
+.pkb{overflow:auto;padding:6px;overscroll-behavior:contain;border-radius:0 0 20px 20px}
+.vr{display:grid;grid-template-columns:168px minmax(0,1fr);gap:12px;padding:8px;border-radius:14px;cursor:pointer;position:relative;transition:background-color .15s ease,transform .15s cubic-bezier(.32,.72,0,1)}
+.vr:hover{background:var(--raise)}
+.vr:active{transform:scale(.98)}
+.th{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden}
+.th::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.35),transparent 60%)}
+.th i{position:absolute;right:6px;bottom:6px;font:600 12px Barlow,sans-serif;font-style:normal;background:rgba(0,0,0,.75);color:#fff;border-radius:6px;padding:1px 6px}
+.th svg{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;color:rgba(255,255,255,.9)}
+.vr .t{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vr small{display:block;color:var(--sec);font-size:13px;margin-top:4px}
+.vr .ad{position:absolute;right:10px;bottom:10px;width:30px;height:30px;border-radius:50%;background:var(--plan);color:#1b1b1d;display:grid;place-items:center;opacity:0;transform:scale(.8);transition:opacity .15s ease,transform .2s cubic-bezier(.34,1.56,.64,1)}
+.vr .ad svg{width:16px;height:16px}
+.vr:hover .ad{opacity:1;transform:none}
+.vr.got{background:color-mix(in srgb,var(--plan) 22%,transparent)}
+.vr.got .ad{opacity:1;transform:none}
+.wr{padding:10px 12px;border-radius:14px;cursor:pointer;transition:background-color .15s ease}
+.wr:hover{background:var(--raise)}
+.wr small{display:block;color:var(--sec);font-size:13px}
+.wr b{display:block;color:var(--plant);font-weight:600;margin:2px 0}
+.wr p{margin:0;color:var(--sec);font-size:14px;line-height:1.4}
+`;let l=null,e=null;const y=[["#8b8ef6","#4448c6"],["#f2806e","#c2412d"],["#f5c26b","#d98a1c"],["#6fc3b2","#2e7d6f"],["#b48cf2","#6b3fc4"],["#7aa8f7","#2f5fc2"]],z=["Study Hall","Bio with Rafi","One Shot Academy","The Notes Desk","Exam Mode","Quick Revise"];function T({url:a,anchor:r,onPick:q}){l||(l=document.createElement("style"),l.textContent=M,document.head.appendChild(l)),p(!0);const c=a.includes("youtube.com"),t=decodeURIComponent((a.split(c?"search_query=":"q=")[1]||"").replace(/\+/g," ")),g=[[`${t}: full chapter in one video`,0,"2:14:08","312K views · 4 months ago"],[`${t} | all board questions solved`,1,"1:48:32","98K views · 1 year ago"],[`${t} crash course`,2,"58:21","51K views · 3 weeks ago"],[`${t}: the 20 questions that come every year`,3,"36:44","220K views · 8 months ago"],[`${t}, explained slowly`,4,"1:05:10","17K views · 2 months ago"],[`${t} last-night revision`,5,"24:02","406K views · 1 year ago"]],b=[[`${t} — complete notes`,"notesdesk.example","Every topic in the chapter with solved creative questions and diagrams."],[`${t}: practice set with answers`,"practicehub.example","Forty board-style questions, sorted from easy to hard."],[`${t} summary sheet`,"studyhall.example","One page you can revise from the night before."]];e=document.createElement("div"),e.className="pk",e.innerHTML=`<div class="pkh"><span class="si">${n.search}</span><b>${x(t)}</b><span class="st">${c?"YouTube":"Google"}</span><button class="ib" aria-label="Close">${n.x}</button></div>
+    <div class="pkb">${c?g.map(([o,i,s,h],f)=>`<div class="vr" data-i="${f}"><div class="th" style="background:linear-gradient(135deg,${y[i][0]},${y[i][1]})">${n.play}<i>${s}</i></div><div><div class="t">${x(o)}</div><small>${z[f]}</small><small>${h}</small></div><span class="ad">${n.plus}</span></div>`).join(""):b.map(([o,i,s],h)=>`<div class="wr" data-i="${h}"><small>${i}</small><b>${x(o)}</b><p>${s}</p></div>`).join("")}</div>`,document.body.appendChild(e);const E=r?.closest(".card")?.getBoundingClientRect()||{left:innerWidth-40},v=r?.getBoundingClientRect()||{top:innerHeight/2,height:0},d=Math.min(660,innerHeight-64);e.style.height=d+"px";const L=Math.max(16,innerWidth-E.left+14),u=v.top+v.height/2,m=Math.max(52,Math.min(innerHeight-d-12,u-d/2));e.style.right=L+"px",e.style.top=m+"px",e.style.setProperty("--ay",u-m+"px"),requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add("show"))),w("open"),e.querySelector(".ib").onclick=()=>p(),e.querySelectorAll("[data-i]").forEach(o=>o.onclick=()=>{const i=+o.dataset.i,s=c?g[i][0]:b[i][0];o.classList.add("got"),o.querySelector(".ad")&&(o.querySelector(".ad").innerHTML=n.check),setTimeout(()=>{p(!0),q(s)},260)}),setTimeout(()=>{addEventListener("pointerdown",k,!0),addEventListener("keydown",$,!0)})}const k=a=>{e&&!e.contains(a.target)&&p()},$=a=>{a.key==="Escape"&&p()};function p(a){if(removeEventListener("pointerdown",k,!0),removeEventListener("keydown",$,!0),!e)return;const r=e;e=null,r.classList.remove("show"),a||w("close"),setTimeout(()=>r.remove(),240)}export{p as closeMockPicker,T as openMockPicker};

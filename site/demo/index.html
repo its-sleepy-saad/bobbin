@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><script>window.BOBBIN_DEMO=1;(function(){var q=new URLSearchParams(location.search);window.BOBBIN_SCREEN=q.get("screen")||undefined;var t=q.get("theme")==="dark"?"dark":"light",m={"bobbin.theme":t,"bobbin.sound":"off"},mem={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};try{Object.defineProperty(window,"localStorage",{value:mem,configurable:true})}catch(e){}addEventListener("click",function(e){if(window.BOBBIN_SCREEN==="morning"&&e.target.closest&&e.target.closest("#go")){e.stopImmediatePropagation();e.preventDefault();parent.postMessage({bobbinGo:"day"},"*")}},true);addEventListener("message",function(e){if(e.data&&e.data.bobbinTheme){m["bobbin.theme"]=e.data.bobbinTheme;dispatchEvent(new StorageEvent("storage",{key:"bobbin.theme",newValue:e.data.bobbinTheme}))}})})()</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bobbin</title>
+  <script type="module" crossorigin src="./assets/main-Ce1WOJdl.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/fx-BdI9Ggn1.js">
+  <link rel="stylesheet" crossorigin href="./assets/fx-CEFSMBum.css">
+</head>
+<body>
+<div id="app"></div>
+</body>
+</html>

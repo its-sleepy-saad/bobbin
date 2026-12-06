@@ -1,0 +1,95 @@
+/* Bobbin site: shared by every page.
+   Everything is lit from above: a highlight on top, a shade underneath, a contact edge and a soft drop.
+   Pressing a key flips the light, the way a real key goes down. Light and dark follow the app's own themes. */
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(../fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(../fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(../fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#151517;--ink:#f2f1ee;--sec:#b4b3af;--mute:#8f8e8a;--line:rgba(242,241,238,.08);
+  --plan:#8b8ef6;--coral:#f2806e;--fun:#f5c26b;--drift:#ff5240;--on:#1b1b1d;
+  --s1:#26262b;--s2:#1d1d21;--well:#101013;--raise:#2a2a2f;
+  --out:cubic-bezier(.32,.72,0,1);--io:cubic-bezier(.65,0,.35,1);--hard:cubic-bezier(.83,0,.17,1);
+  --slab:inset 0 1.5px 0 rgba(255,255,255,.1),inset 0 -4px 0 rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.55),0 4px 0 0 #0b0b0d,0 4px 0 1px rgba(0,0,0,.5),0 34px 60px -22px rgba(0,0,0,.9);
+  --wellsh:inset 0 2px 5px rgba(0,0,0,.7),inset 0 -1px 0 rgba(255,255,255,.05);
+  /* the main key: light ink in the dark, dark ink in the light (as in the app) */
+  --k1:#fbfaf7;--k2:#e1dfd9;--kt:#1b1b1d;
+  --lift:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -3px 0 rgba(0,0,0,.2),0 1px 0 1px rgba(0,0,0,.45),0 10px 20px -8px rgba(0,0,0,.75);
+  --sunk:inset 0 -1.5px 0 rgba(255,255,255,.45),inset 0 4px 8px rgba(0,0,0,.35),0 1px 0 1px rgba(0,0,0,.45),0 2px 4px -3px rgba(0,0,0,.6);
+  /* the quiet key */
+  --q1:#34343a;--q2:#25252a;--qt:#f2f1ee;
+  --qlift:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -2px 0 rgba(0,0,0,.35),0 1px 0 1px rgba(0,0,0,.5),0 8px 16px -8px rgba(0,0,0,.8);
+  --qsunk:inset 0 -1px 0 rgba(255,255,255,.08),inset 0 3px 6px rgba(0,0,0,.45),0 1px 0 1px rgba(0,0,0,.5),0 2px 4px -2px rgba(0,0,0,.7)}
+:root[data-bt=light]{color-scheme:light;--bg:#f2f2f6;--ink:#1c1c22;--sec:#5a5a66;--mute:#6f6f7a;--line:rgba(28,28,34,.09);
+  --plan:#7f83f1;--coral:#ee735d;--fun:#f3b452;--drift:#ff3d2e;
+  --s1:#ffffff;--s2:#f7f7fa;--well:#e4e4ec;--raise:#e9e9f0;
+  --slab:inset 0 1.5px 0 #fff,inset 0 -4px 0 rgba(28,28,60,.08),0 0 0 1px rgba(28,28,60,.09),0 4px 0 0 #d6d6e2,0 4px 0 1px rgba(28,28,60,.08),0 34px 60px -26px rgba(40,40,90,.4);
+  --wellsh:inset 0 2px 4px rgba(28,28,60,.16),inset 0 -1px 0 #fff;
+  --k1:#33333b;--k2:#16161b;--kt:#ffffff;
+  --lift:inset 0 1.5px 0 rgba(255,255,255,.22),inset 0 -3px 0 rgba(0,0,0,.4),0 1px 0 1px rgba(0,0,0,.25),0 10px 20px -8px rgba(30,30,60,.5);
+  --sunk:inset 0 -1.5px 0 rgba(255,255,255,.12),inset 0 4px 8px rgba(0,0,0,.6),0 1px 0 1px rgba(0,0,0,.25),0 2px 4px -3px rgba(30,30,60,.4);
+  --q1:#ffffff;--q2:#ececf2;--qt:#1c1c22;
+  --qlift:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(28,28,60,.12),0 1px 0 1px rgba(28,28,60,.1),0 8px 16px -8px rgba(40,40,90,.35);
+  --qsunk:inset 0 -1px 0 #fff,inset 0 3px 6px rgba(28,28,60,.2),0 1px 0 1px rgba(28,28,60,.1),0 2px 4px -2px rgba(40,40,90,.3)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;transition:background-color .3s ease,color .3s ease}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{text-wrap:balance;margin:0}p{text-wrap:pretty}
+.disp{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;text-transform:uppercase;line-height:.92;letter-spacing:-.01em}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.c-drift{color:var(--drift)}.c-plan{color:var(--plan)}.c-coral{color:var(--coral)}.c-fun{color:var(--fun)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,20px)}
+/* Sections sit close together */
+.sec{padding:clamp(32px,4vw,56px) 0}
+h2{font-size:clamp(44px,6vw,80px)}
+.lead{font-size:clamp(17px,1.5vw,19px);color:var(--sec);max-width:30em;margin:16px 0 0}
+::-webkit-scrollbar{width:12px}::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 22%,transparent);border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+
+/* The main key */
+.pb{display:inline-flex;align-items:center;gap:14px;height:58px;padding:0 7px 0 24px;border:0;border-radius:999px;background:linear-gradient(180deg,var(--k1),var(--k2));color:var(--kt);font-weight:600;font-size:17px;text-decoration:none;white-space:nowrap;box-shadow:var(--lift);transition:box-shadow .24s var(--io),transform .24s var(--io),filter .24s var(--io);user-select:none}
+.pb .ic{width:44px;height:44px;border-radius:50%;background:linear-gradient(180deg,#f69886,#e86c58);color:#1b1b1d;display:grid;place-items:center;flex:none;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(0,0,0,.18),0 2px 4px -1px rgba(0,0,0,.35);transition:box-shadow .24s var(--io),transform .24s var(--io)}
+.pb .ic svg{width:20px;height:20px}
+.pb.sm{height:44px;font-size:15px;padding:0 5px 0 18px;gap:10px}.pb.sm .ic{width:34px;height:34px}.pb.sm .ic svg{width:16px;height:16px}
+.pb.down{box-shadow:var(--sunk);transform:translateY(3px);filter:brightness(.94)}
+.pb.down .ic{box-shadow:inset 0 -1px 0 rgba(255,255,255,.3),inset 0 2px 4px rgba(0,0,0,.25);transform:scale(.96)}
+/* The quiet key */
+.key3{height:48px;padding:0 20px;border:0;border-radius:999px;background:linear-gradient(180deg,var(--q1),var(--q2));color:var(--qt);font-weight:600;font-size:15px;box-shadow:var(--qlift);transition:box-shadow .24s var(--io),transform .24s var(--io),filter .24s var(--io);user-select:none;white-space:nowrap}
+.key3.down{transform:translateY(3px);box-shadow:var(--qsunk);filter:brightness(.95)}
+.key3 b{color:var(--plan)}
+.fine{font-size:15px;color:var(--mute);margin:0}
+.slab{background:linear-gradient(180deg,var(--s1),var(--s2));border-radius:22px;box-shadow:var(--slab)}
+.well{background:var(--well);box-shadow:var(--wellsh)}
+
+/* Nav */
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 95%,transparent);}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+.brand b{font-size:30px}
+.dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.navr{display:flex;align-items:center;gap:22px}
+.navr a.t{color:var(--sec);text-decoration:none;font-weight:500;font-size:15px}
+.navr a.t[aria-current]{color:var(--ink)}
+@media (hover:hover){.navr a.t:hover{color:var(--ink)}}
+.theme{width:44px;height:44px;padding:0;display:grid;place-items:center}
+.theme svg{width:18px;height:18px}
+@media(max-width:700px){.navr a.t{display:none}.navr{gap:12px}}
+.frame{border-radius:20px;overflow:hidden;box-shadow:var(--slab)}
+.frame img{display:block;width:100%;height:auto}
+.th-light{display:none!important}
+:root[data-bt=light] .th-light{display:block!important}:root[data-bt=light] .th-dark{display:none!important}
+.cta{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+
+/* Reveal: things arrive top to bottom, out of a blur */
+.rv{transition:opacity .8s cubic-bezier(.2,.7,.2,1),filter .8s cubic-bezier(.2,.7,.2,1),translate .8s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0ms)}
+.rv-on .rv{opacity:0;translate:0 18px}.rv-on .w.rv{filter:blur(8px)}
+.rv-on .stage.rv,.rv-on .frame.rv,.rv-on .slab.rv,.rv-on .player.rv{filter:none}
+.rv-on .rv.in{opacity:1;filter:blur(0);translate:0 0}
+.w{display:inline-block}
+html{scroll-behavior:smooth}
+
+/* Tilt: pieces that stand in for the app lean toward the pointer */
+.tilt{transform:perspective(1200px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .45s var(--out);will-change:transform}
+
+/* Sections far from the screen are not drawn at all */
+.sec:not(.hero){content-visibility:auto;contain-intrinsic-size:auto 760px}
