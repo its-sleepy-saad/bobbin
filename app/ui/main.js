@@ -1,6 +1,6 @@
 import "./style.css";
 import { call, on, win } from "./api.js";
-import { ICON, THEMES, VICTORY, burst, dur, esc, h12, pb, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
+import { ICON, THEMES, VICTORY, burst, dur, esc, h12, pb, reveal, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
 
 const $ = (id) => document.getElementById(id);
 let S = null;            // last state from the engine
@@ -198,6 +198,7 @@ function onboarding(dir = 0) {
     <footer class="obfoot">${i ? pb("Back", { icon: "left", tone: "ghost", left: true, id: "back" }) : "<span></span>"}
       <div class="row">${last ? pb("Skip, nudge me now", { tone: "ghost", icon: "", id: "skipq" }) + pb("Start quiet days", { id: "next" }) : pb("Continue", { id: "next" })}</div></footer></main>`;
   wireTitlebar();
+  if (dir) requestAnimationFrame(() => reveal(app.querySelector(".obbody")));
   if (k === "sleep") wireDial(ob.times);
   if (k === "look") {
     seg($("otheme"), Math.max(0, THEMES.indexOf(savedTheme())), (_, b) => setTheme(b.dataset.v));
@@ -297,12 +298,12 @@ function openSettings() {
   panel.querySelectorAll(".short input").forEach((i) => (i.onchange = () => call("configure", { values: { shorts: { [i.dataset.a]: i.value } } }).then(refresh)));
   $("pclose").onclick = () => { closeAll(); snd("close"); };
   $("spause").onclick = async () => { await call("pause", { minutes: 60 }); showToast("Paused for an hour"); closeAll(); };
-  veil.classList.add("show"); panel.classList.add("show"); snd("open");
+  veil.classList.add("show"); panel.classList.add("show"); snd("open"); reveal(panel, { max: 500 });
 }
 
 function confirmEnd() {
   dlg.innerHTML = `<h3 class="disp">End the day?</h3><p>Tracking stops until tomorrow.</p><div class="row">${pb("Cancel", { tone: "ghost", icon: "", id: "dno" })}<button class="pb red" id="dyes">End day</button></div>`;
-  veil.classList.add("show"); dlg.classList.add("show"); snd("open");
+  veil.classList.add("show"); dlg.classList.add("show"); snd("open"); reveal(dlg, { max: 300 });
   $("dno").onclick = () => { closeAll(); snd("close"); };
   $("dyes").onclick = async () => { closeAll(); snd("trash"); await call("end_day"); shown = ""; refresh(); };
 }
@@ -711,6 +712,7 @@ function draw(screen) {
   else if (screen === "morning") morning();
   else if (screen === "evening") evening();
   else dashboard();
+  requestAnimationFrame(() => reveal(app));
 }
 async function refresh() {
   S = await call("state");

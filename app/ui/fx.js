@@ -173,3 +173,45 @@ addEventListener("mousemove", (e) => {
   const near = h && e.clientX > innerWidth - 22 && h.scrollHeight > h.clientHeight;
   if (near) { h.classList.add("sb-on"); clearTimeout(sbTimers.get(h)); sbTimers.set(h, setTimeout(() => h.classList.remove("sb-on"), 1000)); }
 }, { passive: true });
+
+/**
+ * Page-load reveal: everything on a fresh screen arrives out of a blur, top to bottom.
+ * Headings come in word by word. Uses the Web Animations API, so nothing is left behind
+ * on the elements once it ends, and later re-renders don't replay it.
+ */
+const BOX = ".card,section,.ti,.seg,.wwrap,.two,.list,.mat,.qr,.sc,.banner,.chips,details,.xp,.ar,.dstats>div,.steps,.dial,.lane,.snake";
+const LEAF = "button,input,select,textarea,img,svg,.dot,.rvw,.pb,.tc";
+const hidden = (e) => { const c = getComputedStyle(e); return c.visibility === "hidden" || +c.opacity < .02; };
+export function reveal(root, { max = 900 } = {}) {
+  if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Split plain headings into words.
+  root.querySelectorAll("h1,h2,h3").forEach((h) => {
+    if (h.children.length || !h.textContent.trim()) return;
+    h.innerHTML = h.textContent.trim().split(/\s+/).map((w) => `<span class="rvw">${esc(w)}</span>`).join(" ");
+  });
+  const inLeaf = (e) => e.parentElement?.closest(LEAF);
+  const els = [];
+  for (const e of root.querySelectorAll("*")) {
+    if (els.length > 180) break;
+    if (e.closest(".tb") || inLeaf(e) || /^H[1-3]$/.test(e.tagName) && e.querySelector(".rvw")) continue;
+    const leaf = e.matches(LEAF) || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!leaf && !e.matches(BOX)) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight + 40 || hidden(e)) continue;
+    els.push(e);
+  }
+  // Containers fade in as surfaces; the things inside them come out of the blur.
+  const isBox = (e) => !e.matches(LEAF) && els.some((o) => o !== e && e.contains(o));
+  const rect = new Map(els.map((e) => [e, e.getBoundingClientRect()]));
+  const top = Math.min(...els.map((e) => rect.get(e).top));
+  els.sort((a, b) => rect.get(a).top - rect.get(b).top || rect.get(a).left - rect.get(b).left);
+  els.forEach((e, i) => {
+    const r = rect.get(e), box = isBox(e);
+    const delay = Math.min(max, (r.top - top) * 0.5 + i * 10) - (box ? 60 : 0);
+    e.animate(
+      box ? [{ opacity: 0, translate: "0 10px" }, { opacity: 1, translate: "0 0" }]
+          : [{ opacity: 0, filter: `blur(${e.classList.contains("rvw") ? 8 : 6}px)`, translate: "0 10px" }, { opacity: 1, filter: "blur(0)", translate: "0 0" }],
+      { duration: box ? 480 : 620, delay: Math.max(0, delay), easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" }
+    );
+  });
+}
