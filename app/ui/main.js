@@ -510,7 +510,9 @@ function update() {
   $("areas").innerHTML = areas.map(([n, v], i) => `<div class="ar" title="${esc(n)}"><small>${esc(shortName(n))}<b>${v}</b></small><div class="b"><i style="width:${(v / mx) * 100}%;background:${cols[i]}"></i></div></div>`).join("");
   $("learned").innerHTML = `<span>Focus span <b>${Math.round(S.profile.attention)} min</b></span><span>Sleep <b>about ${h12(S.profile.sleep)}</b></span>${S.paused ? "<span><b>Paused</b></span>" : ""}`;
   const list = $("tasklist");
-  const have = new Map([...list.children].map((el) => [el.dataset.id, el]));
+  // One row per task id: any extra row (from a duplicate id) goes.
+  const have = new Map();
+  for (const el of [...list.children]) { if (have.has(el.dataset.id)) el.remove(); else have.set(el.dataset.id, el); }
   const work = S.tasks.filter(isWork);
   for (const t of S.tasks) {
     let el = have.get(t.id);

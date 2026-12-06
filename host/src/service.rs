@@ -116,6 +116,7 @@ impl Service {
         });
         let settings: Settings = db.get("settings").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut engine: Engine = db.get("engine").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| Engine::new(&day_key(), now_min() as u64));
+        engine.repair();
         // Learn bedtime from the last time Bobbin was running at night.
         if let Some(hb) = db.get("heartbeat").and_then(|s| s.parse::<i64>().ok()) {
             let gap = now_min() - hb;

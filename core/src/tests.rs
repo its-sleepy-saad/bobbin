@@ -366,3 +366,16 @@ fn switch_lands_on_the_material_in_use() {
     e.tick(DAY + 1, 600, &colab, &[], &WordOverlap);
     assert_eq!(e.was_using("chem"), Some(1));
 }
+
+#[test]
+fn carried_tasks_never_share_ids_with_new_ones() {
+    let mut e = engine();
+    e.new_day("2026-12-06");
+    let mut t = chem();
+    t.id = String::new();
+    e.add_task(t.clone());
+    e.new_day("2026-12-07");
+    e.add_task(t);
+    let ids: std::collections::HashSet<_> = e.tasks.iter().map(|t| t.id.clone()).collect();
+    assert_eq!(ids.len(), e.tasks.len());
+}

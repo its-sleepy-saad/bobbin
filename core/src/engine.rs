@@ -245,9 +245,41 @@ impl Engine {
         self.stats = keep_stats;
         self.sparks = sparks;
         self.allowed = allowed;
-        self.tasks = carry;
+        // Unfinished tasks carry over once: a task left undone several days running stays one task.
+        let mut seen = std::collections::HashSet::new();
+        self.tasks = carry.into_iter().filter(|t| seen.insert(t.title.trim().to_lowercase())).collect();
+        self.repair();
         if let Some(t) = self.tasks.first_mut() {
             t.main = true;
+        }
+    }
+
+    /// Every task gets its own id, and new ids never reuse one in the list.
+    /// (Carry-overs kept their ids while the counter restarted, so new tasks could share an id with an old one.)
+    pub fn repair(&mut self) {
+        // The same task twice (same id and name) is a copy: keep one, with every material from both.
+        let mut i = 0;
+        while i < self.tasks.len() {
+            if let Some(j) = (0..i).find(|&j| self.tasks[j].id == self.tasks[i].id && self.tasks[j].title == self.tasks[i].title) {
+                let dup = self.tasks.remove(i);
+                for r in dup.resources {
+                    if !self.tasks[j].resources.contains(&r) {
+                        self.tasks[j].resources.push(r);
+                    }
+                }
+            } else {
+                i += 1;
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let max = self.tasks.iter().filter_map(|t| t.id.strip_prefix('t')?.parse::<u64>().ok()).max().unwrap_or(0);
+        self.seq = self.seq.max(max);
+        for i in 0..self.tasks.len() {
+            if !seen.insert(self.tasks[i].id.clone()) || self.tasks[i].id.is_empty() {
+                self.seq += 1;
+                self.tasks[i].id = format!("t{}", self.seq);
+                seen.insert(self.tasks[i].id.clone());
+            }
         }
     }
 

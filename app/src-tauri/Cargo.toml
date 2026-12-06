@@ -1,6 +1,6 @@
 [package]
 name = "bobbin"
-version = "1.4.1"
+version = "1.4.2"
 description = "Bobbin keeps your day on plan."
 edition = "2021"
 
