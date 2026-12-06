@@ -31,7 +31,7 @@ let seq = 1;
 // The preview page starts mid-day with a few tasks.
 if (window.BOBBIN_DEMO) {
   const n = nowMin();
-  Object.assign(M, { screen: "day", plan_start: n - 70, current: "t2", browser: true, settings: { onboarded: true, areas: ["Studies", "ECA", "Health"], subs: ["Studies|Lectures", "Studies|Revision", "ECA|Olympiad prep", "Health|Workout"], shorts: {} },
+  Object.assign(M, { screen: window.BOBBIN_SCREEN || "day", plan_start: window.BOBBIN_SCREEN === "morning" ? null : n - 70, current: "t2", browser: true, settings: { onboarded: true, areas: ["Studies", "ECA", "Health"], subs: ["Studies|Lectures", "Studies|Revision", "ECA|Olympiad prep", "Health|Workout"], shorts: {} },
     stats: { on_plan_min: 52, drift_min: 6, switches: 2, came_back: [n - 31], xp: 120, level: 4, area_xp: { Studies: 340, "Olympiad prep": 210, Health: 90 } },
     segments: [{ t0: n - 70, t1: n - 38, state: "on" }, { t0: n - 38, t1: n - 32, state: "drift" }, { t0: n - 32, t1: n + 1, state: "on" }] });
   M.tasks = [

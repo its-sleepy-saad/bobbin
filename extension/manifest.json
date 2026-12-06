@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bobbin",
   "short_name": "Bobbin",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Bobbin's browser side: tells the Bobbin app what you're on, hides feeds while you work, and opens the exact spot you left off.",
   "minimum_chrome_version": "116",
   "icons": {

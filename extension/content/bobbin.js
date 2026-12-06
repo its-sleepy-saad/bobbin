@@ -156,6 +156,15 @@
       .acts .pri .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .acts .sec{min-height:40px;font-size:14px;color:#aeada9}
       .breath small{font-size:15px;font-weight:500;opacity:.7}
+      /* 3D: lit from above; pressing flips the light and lowers the key */
+      .card,.ask{background:linear-gradient(180deg,#26262b,#1d1d21)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -2px 0 rgba(0,0,0,.3),0 0 0 1px rgba(0,0,0,.55),0 22px 44px -18px rgba(0,0,0,.8)!important}
+      .pri,.ask .no{background:linear-gradient(180deg,#fbfaf7,#e1dfd9)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -3px 0 rgba(0,0,0,.2),0 1px 0 1px rgba(0,0,0,.5),0 8px 16px -8px rgba(0,0,0,.75)}
+      .sec,.ask .yes{background:linear-gradient(180deg,#36363c,#27272c)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.13),inset 0 -2px 0 rgba(0,0,0,.35),0 1px 0 1px rgba(0,0,0,.5),0 6px 12px -8px rgba(0,0,0,.8)}
+      .pri .ic,.ask .no .ic{background:linear-gradient(180deg,#f69886,#e86c58)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(0,0,0,.18)}
+      .pri,.sec,.ask .no,.ask .yes{transition:box-shadow .22s cubic-bezier(.65,0,.35,1),transform .22s cubic-bezier(.65,0,.35,1),filter .22s cubic-bezier(.65,0,.35,1)!important}
+      .pri:active,.ask .no:active{transform:translateY(3px)!important;filter:brightness(.95);box-shadow:inset 0 -1.5px 0 rgba(255,255,255,.45),inset 0 4px 8px rgba(0,0,0,.35),0 1px 0 1px rgba(0,0,0,.5)}
+      .sec:active,.ask .yes:active{transform:translateY(3px)!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08),inset 0 3px 6px rgba(0,0,0,.45),0 1px 0 1px rgba(0,0,0,.5)}
+      .blk{background:linear-gradient(180deg,#ff6a59,#f2402e)!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(0,0,0,.15)}
     </style>`;
     (document.body || document.documentElement).appendChild(root);
     return shadow;

@@ -468,3 +468,52 @@ html,body{overflow:hidden}
 .addedT[hidden]{display:none}
 .panel .optrow{align-items:flex-start}
 .panel .optrow{align-items:flex-start}
+
+/* ---------- 3D: everything lit from above ----------
+   Raised things get four layers: a highlight on top, a shade along the bottom, a contact edge and a soft drop.
+   Tracks and fields are sunk into the surface. Pressing a key flips its light and lowers it 3px, eased both ways. */
+:root{--hi:rgba(255,255,255,.08);--shade:rgba(0,0,0,.3);--edge:rgba(0,0,0,.5);--drop:rgba(0,0,0,.6);
+  --s1:#26262b;--s2:#1e1e22;--well:#111114;--wellsh:inset 0 2px 5px rgba(0,0,0,.65),inset 0 -1px 0 rgba(255,255,255,.05);
+  --q1:#34343a;--q2:#26262b;--qhi:rgba(255,255,255,.13);--qsh:rgba(0,0,0,.35);
+  --khi:rgba(255,255,255,.7);--ksh:rgba(0,0,0,.2);--k1:#fbfaf7;--k2:#e1dfd9;
+  --press:.22s cubic-bezier(.65,0,.35,1)}
+:root[data-mode=light]{--hi:#fff;--shade:rgba(28,28,60,.07);--edge:rgba(28,28,60,.08);--drop:rgba(40,40,90,.28);
+  --s1:#ffffff;--s2:#f6f6f9;--well:#e2e2ea;--wellsh:inset 0 2px 4px rgba(28,28,60,.16),inset 0 -1px 0 #fff;
+  --q1:#ffffff;--q2:#ececf2;--qhi:#fff;--qsh:rgba(28,28,60,.12);
+  --khi:rgba(255,255,255,.22);--ksh:rgba(0,0,0,.45);--k1:#34343c;--k2:#16161b}
+:root{--slab:inset 0 1px 0 var(--hi),inset 0 -2px 0 var(--shade),0 0 0 1px var(--edge),0 18px 36px -22px var(--drop);
+  --qlift:inset 0 1px 0 var(--qhi),inset 0 -2px 0 var(--qsh),0 1px 0 1px var(--edge),0 6px 12px -8px var(--drop);
+  --qsunk:inset 0 -1px 0 var(--qhi),inset 0 3px 6px var(--qsh),0 1px 0 1px var(--edge),0 1px 2px -1px var(--drop);
+  --klift:inset 0 1.5px 0 var(--khi),inset 0 -3px 0 var(--ksh),0 1px 0 1px var(--edge),0 8px 16px -8px var(--drop);
+  --ksunk:inset 0 -1.5px 0 var(--khi),inset 0 4px 8px rgba(0,0,0,.4),0 1px 0 1px var(--edge),0 1px 3px -2px var(--drop)}
+/* Raised surfaces */
+.card,.nc,.tmenu,.panel{background:linear-gradient(180deg,var(--s1),var(--s2));box-shadow:var(--slab)}
+.panel{box-shadow:none}.panel.show{box-shadow:var(--slab),-20px 0 40px -20px var(--drop)}
+/* Sunk tracks and fields */
+.xpb,.ar .b,.lane,.steps,.wwrap,.srch,.nc input,.short input,.seg{background:var(--well);box-shadow:var(--wellsh)}
+.srch:focus{box-shadow:var(--wellsh),0 0 0 2px var(--plan)}
+/* Quiet keys */
+.btn,.chip,.ghostb,.pb.ghost,.addedT,.plan .ti .tc,.mat:not(.added .mat),.code{background:linear-gradient(180deg,var(--q1),var(--q2));box-shadow:var(--qlift);transition:box-shadow var(--press),transform var(--press),filter var(--press),background-color .2s ease,color .2s ease}
+.btn:active,.chip:active,.ghostb:active,.pb.ghost:active,.addedT:active,.plan .ti .tc:active,.mat:active{transform:translateY(3px);box-shadow:var(--qsunk);filter:brightness(.96)}
+.added .mat{background:linear-gradient(180deg,var(--q1),var(--q2))!important;box-shadow:var(--qlift)}
+/* The main key: ink in the app's own sense (light in dark mode, dark in light mode) */
+.pb{background:linear-gradient(180deg,var(--k1),var(--k2));box-shadow:var(--klift);transition:box-shadow var(--press),transform var(--press),filter var(--press)}
+.pb:active{transform:translateY(3px);box-shadow:var(--ksunk);filter:brightness(.95);transition-duration:.22s}
+.pb .ic{background:linear-gradient(180deg,color-mix(in srgb,var(--coral) 82%,#fff),color-mix(in srgb,var(--coral) 90%,#000));box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(0,0,0,.18),0 2px 4px -1px rgba(0,0,0,.35);transition:box-shadow var(--press),transform var(--press)}
+.pb.plan .ic{background:linear-gradient(180deg,color-mix(in srgb,var(--plan) 80%,#fff),color-mix(in srgb,var(--plan) 90%,#000))}
+.pb.fun .ic{background:linear-gradient(180deg,color-mix(in srgb,var(--fun) 80%,#fff),color-mix(in srgb,var(--fun) 90%,#000))}
+.pb:active .ic{box-shadow:inset 0 -1px 0 rgba(255,255,255,.3),inset 0 2px 4px rgba(0,0,0,.25);transform:scale(.96)}
+.pb.ghost .ic{background:linear-gradient(180deg,var(--s1),var(--s2));box-shadow:var(--qlift)}
+.pb.red,.btn.pri{color:#fff;background:linear-gradient(180deg,color-mix(in srgb,var(--drift) 85%,#fff),color-mix(in srgb,var(--drift) 88%,#000));box-shadow:inset 0 1.5px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(0,0,0,.2),0 1px 0 1px var(--edge),0 8px 16px -8px var(--drop)}
+.btn.pri{color:var(--on);background:linear-gradient(180deg,color-mix(in srgb,var(--coral) 82%,#fff),color-mix(in srgb,var(--coral) 90%,#000))}
+.pb.red:active,.btn.pri:active{box-shadow:inset 0 -1px 0 rgba(255,255,255,.25),inset 0 4px 8px rgba(0,0,0,.35),0 1px 0 1px var(--edge)}
+/* Segmented: a sunk track with a raised thumb */
+.seg i{background:linear-gradient(180deg,var(--q1),var(--q2));box-shadow:var(--qlift)}
+.seg.c i{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 0 -2px 0 rgba(0,0,0,.18),0 1px 0 1px var(--edge),0 4px 8px -4px var(--drop)}
+/* Lit colour pieces: tiles, plan blocks, fills */
+.tile,.lane>*,.xpb>*,.ar .b>*{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),inset 0 -2px 0 rgba(0,0,0,.14)}
+.tile{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -3px 0 rgba(0,0,0,.12),0 1px 0 1px var(--edge),0 10px 20px -12px var(--drop)}
+/* The off-course block */
+.nc .ocb{background:linear-gradient(180deg,#ff6a59,#f2402e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(0,0,0,.15)}
+.nc.hot{background:linear-gradient(180deg,var(--s1),var(--s2))}
+@media (prefers-reduced-motion:reduce){.pb:active,.btn:active,.chip:active,.mat:active{transform:none}}
