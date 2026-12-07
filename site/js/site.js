@@ -107,7 +107,12 @@ export function reveal() {
     });
     g.querySelectorAll(".w, .brand, .navr > *, .lead, .cta, .stage, .frame, .slab, .steps li, .player, .end .pb").forEach((el) => {
       el.classList.add("rv"); el.style.setProperty("--d", d + "ms"); d += el.classList.contains("w") ? 55 : 90;
+      // Start hidden right away: without this, an element already on screen fades *out* during its delay and pops back in.
+      el.style.setProperty("transition", "none", "important");
       requestAnimationFrame(() => requestAnimationFrame(() => io.observe(el)));
     });
   });
+  document.body.offsetHeight;
+  document.querySelectorAll(".rv").forEach((el) => el.style.removeProperty("transition"));
+  document.documentElement.classList.add("rv-ready");
 }

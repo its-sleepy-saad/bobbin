@@ -81,9 +81,10 @@ h2{font-size:clamp(44px,6vw,80px)}
 .cta{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 
 /* Reveal: things arrive top to bottom, out of a blur */
-.rv{transition:opacity .8s cubic-bezier(.2,.7,.2,1),filter .8s cubic-bezier(.2,.7,.2,1),translate .8s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0ms)}
+/* Wins over each element's own transition (keys, tilt, coloured words) until the reveal hands it back */
+html.rv-on .rv{transition:opacity .8s cubic-bezier(.2,.7,.2,1),filter .8s cubic-bezier(.2,.7,.2,1),translate .8s cubic-bezier(.2,.7,.2,1)!important;transition-delay:var(--d,0ms)!important}
 .rv-on .rv{opacity:0;translate:0 18px}.rv-on .w.rv{filter:blur(8px)}
-.rv-on .stage.rv,.rv-on .frame.rv,.rv-on .slab.rv,.rv-on .player.rv{filter:none}
+.rv-on .stage.rv{filter:blur(10px)}.rv-on .frame.rv,.rv-on .slab.rv,.rv-on .player.rv{filter:none}
 .rv-on .rv.in{opacity:1;filter:blur(0);translate:0 0}
 .w{display:inline-block}
 html{scroll-behavior:smooth}
@@ -93,3 +94,6 @@ html{scroll-behavior:smooth}
 
 /* Sections far from the screen are not drawn at all */
 .sec:not(.hero){content-visibility:auto;contain-intrinsic-size:auto 760px}
+
+/* Nothing shows before the reveal has set itself up (no flash of finished text) */
+.rv-on:not(.rv-ready) .nav,.rv-on:not(.rv-ready) .sec{visibility:hidden}
