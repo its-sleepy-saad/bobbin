@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bobbin: learns how you get distracted, brings you back</title>
 <meta name="description" content="Bobbin plans your day, learns when you get distracted and brings you back to the exact second you left. Free for Windows.">
-<link rel="icon" href="img/icon.png">
+<link rel="icon" href="img/icon.png"><link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <script>(function(){var t,r=document.documentElement;try{t=new URLSearchParams(location.search).get("theme")||sessionStorage.getItem("bobbin.site.theme")}catch(e){}r.dataset.bt=t==="dark"?"dark":"light";if(!matchMedia("(prefers-reduced-motion: reduce)").matches)r.classList.add("rv-on"),setTimeout(function(){r.classList.add("rv-ready")},2500)})()</script>
 <link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 <style>
 /* Hero */
 .hero{padding-top:clamp(16px,2.5vw,32px)}
+.hero .wrap>div:first-child{position:relative}
+.bobwalk{position:absolute;left:0;top:0;width:1152px;height:300px;transform-origin:0 0;pointer-events:none;opacity:0;transition:opacity .6s ease;z-index:2}.bobwalk.on{opacity:1}.bobwalk>*{display:block;width:100%;height:100%}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(36px,5vw,72px);align-items:center}
 .hero h1{font-size:clamp(44px,5vw,70px)}
 .hero .cta{margin-top:36px;flex-wrap:nowrap}.hero .fine{white-space:nowrap}
@@ -110,8 +112,8 @@
 .sbar b{font-size:20px}
 .sbar span{display:flex;gap:8px}.sbar i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 .smid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
-.appic{width:104px;height:104px;border-radius:24px;background:linear-gradient(180deg,var(--s1),var(--s2));box-shadow:var(--qlift);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:0 20px;margin-bottom:12px}
-.appic i{height:14px;border-radius:7px;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.appic{width:104px;height:104px;margin-bottom:10px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.2))}
+
 .smid b{font-size:64px}
 .smid small{color:var(--mute);font-size:15px}
 .prog{width:min(300px,80%);height:10px;border-radius:5px;margin-top:8px;opacity:0;transition:opacity .25s ease}
@@ -123,13 +125,13 @@
 </head>
 <body>
 <nav class="nav"><div class="wrap">
-  <a class="brand" href="./"><b class="disp">Bobbin</b><span class="dots" aria-hidden="true"><i style="background:var(--fun)"></i><i style="background:var(--plan)"></i><i style="background:var(--coral)"></i></span></a>
+  <a class="brand" href="./"><b class="wm">bobbin</b></a>
   <div class="navr"><a class="t" href="learn.html">How it learns</a><button class="key3 theme" id="theme" aria-label="Light or dark"></button><a class="pb sm dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download</span><span class="ic" data-i="down"></span></a></div>
 </div></nav>
 
 <header class="sec hero"><div class="wrap">
   <div>
-    <h1 class="disp">Learns how you get <span class="c-drift">distracted,</span> brings you <span class="c-plan">back.</span></h1>
+    <div class="bobwalk" id="bobwalk" aria-hidden="true"></div><h1 class="disp" id="hh">Learns how you get <span class="c-drift">distracted,</span> brings you <span class="c-plan">back.</span></h1>
     <div class="cta"><a class="pb dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download for Windows</span><span class="ic" data-i="down"></span></a></div>
   </div>
   <div class="stage tilt" id="stage" aria-label="Try it: Bobbin catching a distraction and taking you back">
@@ -191,8 +193,8 @@
     <div class="cta"><a class="pb dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download for Windows</span><span class="ic" data-i="down"></span></a></div>
   </div>
   <div class="slab setup tilt" id="setup" aria-label="Bobbin Setup">
-    <div class="sbar"><b class="disp">Bobbin</b><span><i style="background:var(--fun)"></i><i style="background:var(--coral)"></i></span></div>
-    <div class="smid"><div class="appic" aria-hidden="true"><i style="background:var(--plan);width:100%"></i><i style="background:var(--ink);width:68%"></i><i style="background:var(--coral);width:46%"></i></div><b class="disp">Bobbin</b><small id="sver">Version 1.4</small><div class="prog well"><i id="sprog"></i></div></div>
+    <div class="sbar"><b class="wm">bobbin</b><span><i style="background:var(--fun)"></i><i style="background:var(--coral)"></i></span></div>
+    <div class="smid"><img class="appic" src="img/bobby.png" alt="" width="104" height="104"><b class="wm sname">bobbin</b><small id="sver">Version 1.6</small><div class="prog well"><i id="sprog"></i></div></div>
     <div class="sfoot"><button class="tl">Options</button><button class="pb sm" id="sinst"><span>Install</span><span class="ic" data-i="right"></span></button></div>
   </div>
 </div></section>
@@ -344,6 +346,43 @@ $("sinst").addEventListener("click", () => {
   const step = (n) => { const k = Math.min(1, (n - t0) / D); $("sprog").style.width = hard(k) * 100 + "%"; if (k < 1) return requestAnimationFrame(step); $("sver").textContent = "Done. Opening Bobbin"; setTimeout(() => { s.classList.remove("going"); $("sprog").style.width = "0"; $("sver").textContent = "Version 1.4"; }, 2200); };
   requestAnimationFrame(step);
 });
+
+// Bobby walks along the cap tops of line one. The clip (1152 × 300) has his feet at y 238 and drops them
+// into a gap at x 512 and x 823, so we scale and place it until those land in LEARNS|HOW and HOW|YOU.
+{
+  const box = $("bobwalk"), hh = $("hh"), CLIP = { foot: 238, a: 512, b: 823 };
+  const safari = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
+  let clip = null, seen = false;
+  const words = () => {
+    const out = [], tw = document.createTreeWalker(hh, NodeFilter.SHOW_TEXT);
+    for (let n; (n = tw.nextNode()) && out.length < 3; ) {
+      const re = /\S+/g; let m;
+      while ((m = re.exec(n.data)) && out.length < 3) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); out.push(r.getBoundingClientRect()); }
+    }
+    return out;
+  };
+  const place = () => {
+    const [a, b, c] = words();
+    if (!c || Math.abs(a.top - c.top) > 4) return box.classList.remove("on");
+    const p = box.parentElement.getBoundingClientRect(), s = ((b.right + c.left) / 2 - (a.right + b.left) / 2) / (CLIP.b - CLIP.a);
+    const probe = document.createElement("span"); probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+    hh.prepend(probe); const base = probe.getBoundingClientRect().top; probe.remove();
+    const cx = document.createElement("canvas").getContext("2d"); cx.font = getComputedStyle(hh).font;
+    const capTop = base - cx.measureText("H").actualBoundingBoxAscent;
+    box.style.transform = `translate(${(a.right + b.left) / 2 - p.left - CLIP.a * s}px,${capTop - p.top - CLIP.foot * s}px) scale(${s})`;
+    if (!clip) {
+      clip = safari ? Object.assign(new Image(), { src: "media/bobby-walk.webp", alt: "" })
+                    : Object.assign(document.createElement("video"), { src: "media/bobby-walk.webm", muted: true, loop: true, playsInline: true, autoplay: !reduce });
+      box.append(clip);
+    }
+    // He arrives after the headline has finished coming in.
+    box.classList.add("on");
+  };
+  // Measure once the headline has finished arriving (its words move while they come in).
+  document.fonts.ready.then(() => setTimeout(place, reduce ? 0 : 1400));
+  addEventListener("resize", place);
+  new IntersectionObserver(([e]) => { if (clip && clip.play) e.isIntersecting && !reduce ? clip.play().catch(() => {}) : clip.pause(); }).observe(hh);
+}
 </script>
 </body>
 </html>

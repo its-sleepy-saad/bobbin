@@ -1,4 +1,5 @@
 import "./style.css";
+import bobby from "./bobby.png";
 import { call, on, win } from "./api.js";
 import { ICON, THEMES, VICTORY, burst, dur, esc, h12, pb, reveal, savedTheme, seg, setSound, setTheme, snd, soundOn } from "./fx.js";
 
@@ -43,7 +44,7 @@ const isWork = (t) => t.kind === "deep" || t.kind === "small";
 function titlebar() {
   const end = S.screen === "day" && shown !== "evening" ? '<button class="pb red sm" id="endday">End day</button>' : "";
   const onb = S.settings.onboarded;
-  const brand = shown === "onboarding" ? "" : '<span class="wm disp" data-tauri-drag-region>Bobbin</span>';
+  const brand = shown === "onboarding" ? "" : '<span class="wm" data-tauri-drag-region>bobbin</span>';
   return `<header class="tb" data-tauri-drag-region>${brand}<div class="sp" data-tauri-drag-region></div>${end}
     ${onb ? `<button class="ib" id="gear" aria-label="Settings">${ICON.gear}${S.browser ? "" : '<i class="bd"></i>'}</button>` : ""}
     <div class="wc"><button class="mn" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><button class="mx" aria-label="Maximise"><svg viewBox="0 0 10 10"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><button class="cl" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div></header>`;
@@ -193,7 +194,7 @@ function onboarding(dir = 0) {
   else if (k === "look") body = `<h2 class="disp">Look and sound</h2><div class="optrow"><div class="seg" id="otheme"><i></i><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="daylight">Daylight</button></div><div class="seg" id="osound"><i></i><button>Sound on</button><button>Sound off</button></div></div>`;
   else if (k === "browser") body = `<h2 class="disp">Connect your browser</h2><div class="optrow"><span style="color:var(--sec);font-size:17px">Open the Bobbin extension and type this code.</span>${codeBtn("ocode")}${statusHtml()}</div>`;
   else body = `<h2 class="disp">Two quiet days first</h2><p style="font-size:18px;color:var(--sec);margin:0">No nudges while Bobbin learns your rhythm.</p>`;
-  app.innerHTML = titlebar() + `<main class="ob"><div><div class="brand disp" data-tauri-drag-region>Bobbin</div><div class="steps"><i style="width:${((i + 1) / st.length) * 100}%"></i></div></div>
+  app.innerHTML = titlebar() + `<main class="ob"><div><img class="obbob" src="${bobby}" alt="" draggable="false" data-tauri-drag-region><div class="brand wm" data-tauri-drag-region>bobbin</div><div class="steps"><i style="width:${((i + 1) / st.length) * 100}%"></i></div></div>
     <section class="obbody${dir ? " in" : ""}">${body}</section>
     <footer class="obfoot">${i ? pb("Back", { icon: "left", tone: "ghost", left: true, id: "back" }) : "<span></span>"}
       <div class="row">${last ? pb("Skip, nudge me now", { tone: "ghost", icon: "", id: "skipq" }) + pb("Start quiet days", { id: "next" }) : pb("Continue", { id: "next" })}</div></footer></main>`;

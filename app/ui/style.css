@@ -8,6 +8,7 @@
 @import "@fontsource/barlow/600.css";
 @import "@fontsource/barlow-condensed/600.css";
 @import "@fontsource/barlow-condensed/700.css";
+@import "@fontsource/quicksand/700.css";
 
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f6,#161618);--card:light-dark(#ffffff,#1f1f22);--raise:light-dark(#e9e9f0,#2a2a2e);--ink:light-dark(#1c1c22,#f2f1ee);--sec:light-dark(#5a5a66,#aeada9);--mute:light-dark(#6f6f7a,#8f8e8a);--line:color-mix(in srgb,var(--ink) 10%,transparent);--plan:light-dark(#7f83f1,#8b8ef6);--plant:light-dark(#4448c6,#a3a6ff);--coral:light-dark(#ee735d,#f2806e);--fun:light-dark(#f3b452,#f5c26b);--drift:light-dark(#ff3d2e,#ff5240);--on:#1b1b1d;--out:cubic-bezier(.32,.72,0,1);--io:cubic-bezier(.65,0,.35,1);--snap:cubic-bezier(.34,1.56,.64,1)}
 *{box-sizing:border-box;min-width:0}
@@ -315,7 +316,7 @@ details.grp .chips{padding-bottom:14px}
 
 /* Onboarding: brand on top, one centred question, buttons pinned to the bottom. */
 .ob{height:calc(100vh - 44px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:900px;margin:0 auto;padding:0 32px 28px}
-.brand{font-size:clamp(56px,8vh,84px);text-align:center;margin:4px 0 18px;letter-spacing:.02em}
+.brand{font-size:clamp(48px,7vh,72px);text-align:center;margin:4px 0 18px}
 .ob .steps{max-width:420px;margin:0 auto;width:100%}
 .obbody{overflow:auto;padding:28px 4px 8px;text-align:center}
 .obbody.in{animation:obin .26s var(--out)}
@@ -382,7 +383,11 @@ details.grp .chips{padding-bottom:14px}
 
 /* 1.0: title bar with the wordmark, End day beside the gear */
 .tb{height:58px;padding:0 18px 0 24px;gap:12px}
-.tb .wm{font-size:26px;letter-spacing:.02em}
+.wm{font-family:Quicksand,Barlow,sans-serif;font-weight:700;text-transform:none;letter-spacing:-.02em;line-height:1}
+.tb .wm{font-size:27px}
+/* On the website demo the app sits in a frame, so it goes without a title bar */
+.demo .tb{display:none}.demo .dash,.demo .ob{height:100vh}.demo .dash.withbanner{height:calc(100vh - 56px)}
+.obbob{display:block;width:88px;height:88px;margin:0 auto -6px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.2))}
 .dash{height:calc(100vh - 58px)}
 .dash.withbanner{height:calc(100vh - 58px - 56px)}
 .ob{height:calc(100vh - 58px)}

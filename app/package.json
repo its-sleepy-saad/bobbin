@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/barlow": "^5.1.0",
     "@fontsource/barlow-condensed": "^5.1.0",
+    "@fontsource/quicksand": "^5.3.1",
     "@tauri-apps/api": "^2.9.0"
   },
   "devDependencies": {

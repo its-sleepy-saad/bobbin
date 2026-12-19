@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bobbin Setup</title>
 <style>
+@font-face{font-family:Quicksand;font-weight:700;src:url(fonts/quicksand-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:Barlow;font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
@@ -41,7 +42,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 /* The installer window */
 .win{width:100vw;height:100vh;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative;transition:background-color .25s ease}
 .tb{height:44px;display:flex;align-items:center;padding:0 14px 0 18px;flex:none}
-.tb .wm{font-size:20px;letter-spacing:.02em}
+.wm{font-family:Quicksand,Barlow,sans-serif;font-weight:700;text-transform:none;letter-spacing:-.02em;line-height:1}.tb .wm{font-size:21px}
 .tb .sp{flex:1}
 .wc{display:flex;gap:9px}
 .wc button{width:14px;height:14px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;color:transparent;transition:transform .15s var(--out),color .15s ease}
@@ -73,7 +74,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 
 <main class="stage">
 <section class="win" aria-label="Bobbin installer">
-  <header class="tb" data-tauri-drag-region><span class="wm disp" id="wm" data-tauri-drag-region>Bobbin</span><div class="sp" data-tauri-drag-region></div>
+  <header class="tb" data-tauri-drag-region><span class="wm" id="wm" data-tauri-drag-region>bobbin</span><div class="sp" data-tauri-drag-region></div>
     <div class="wc"><button class="mn" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M2 5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><button class="cl" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
   </header>
   <div class="view">
@@ -81,17 +82,13 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 <style>
 /* Welcome */
 .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
-.mark{width:96px;height:96px;border-radius:26px;background:#1b1b1d;position:relative;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.25);animation:float 4s ease-in-out infinite}
-.mark i{position:absolute;left:18px;right:18px;height:14px;border-radius:7px}
-.mark .a{top:22px;background:var(--plan)}
-.mark .b{top:44px;right:38px;background:#f2f1ee}
-.mark .c{top:66px;width:30px;left:18px;right:auto;background:var(--coral)}
+.mark{display:block;width:112px;height:112px;filter:drop-shadow(0 10px 14px rgba(0,0,0,.25));animation:float 4s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-4px)}}
-.hero h1{font-size:64px;margin:0;letter-spacing:.02em}
+.hero h1{font-size:60px;margin:0}
 .ver{font-size:14px;color:var(--mute)}
 </style>
 <div class="scr on" id="s-welcome">
-  <div class="hero"><div class="mark" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></div><h1 class="disp">Bobbin</h1><span class="ver" id="ver">Version 1.0</span></div>
+  <div class="hero"><img class="mark" src="bobby.png" alt="" draggable="false"><h1 class="wm">bobbin</h1><span class="ver" id="ver">Version 1.0</span></div>
   <div class="foot"><button class="txt" id="toOpts">Options</button><button class="pb" id="install"><span class="lb">Install</span><span class="ic" data-i="right"></span></button></div>
 </div>
 

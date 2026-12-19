@@ -7,7 +7,8 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#1f1f22);--raise:light-dark(#e9e9f0,#2a2a2e);--ink:light-dark(#1c1c22,#f2f1ee);--sec:light-dark(#5a5a66,#aeada9);--plan:#8b8ef6;--coral:#f2806e}
 *{box-sizing:border-box}
 body{margin:0;width:300px;padding:18px;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,"Segoe UI",system-ui,sans-serif}
-h1{font:700 26px/1 "Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;text-transform:uppercase;margin:0 0 14px}
+@font-face{font-family:Quicksand;font-weight:700;src:url(quicksand-latin-700-normal.woff2) format("woff2")}
+h1{font:700 28px/1 Quicksand,"Segoe UI",sans-serif;letter-spacing:-.02em;margin:0 0 14px}
 .st{display:flex;align-items:center;gap:8px;font-weight:600}
 .st i{width:10px;height:10px;border-radius:50%;background:var(--coral)}
 .st.on i{background:var(--plan)}
@@ -17,7 +18,7 @@ button{margin-top:10px;width:100%;min-height:42px;border:0;border-radius:999px;b
 </style>
 </head>
 <body>
-<h1>Bobbin</h1>
+<h1>bobbin</h1>
 <div class="st" id="st"><i></i><span id="stt">Not connected</span></div>
 <div id="pair">
   <p>Bobbin connects on its own. If it doesn't, paste the code from Bobbin's settings.</p>
