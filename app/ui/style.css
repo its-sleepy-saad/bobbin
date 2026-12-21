@@ -386,7 +386,7 @@ details.grp .chips{padding-bottom:14px}
 .wm{font-family:Quicksand,Barlow,sans-serif;font-weight:700;text-transform:none;letter-spacing:-.02em;line-height:1}
 .tb .wm{font-size:27px}
 /* On the website demo the app sits in a frame, so it goes without a title bar */
-.demo .tb{display:none}.demo .dash,.demo .ob{height:100vh}.demo .dash.withbanner{height:calc(100vh - 56px)}
+.demo .tb{display:none}.demo .dash,.demo .ob{height:100vh}.demo .dash{padding-top:20px}.demo .dash.withbanner{height:calc(100vh - 56px)}
 .obbob{display:block;width:88px;height:88px;margin:0 auto -6px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.2))}
 .dash{height:calc(100vh - 58px)}
 .dash.withbanner{height:calc(100vh - 58px - 56px)}
