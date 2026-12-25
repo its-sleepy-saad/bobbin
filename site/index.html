@@ -124,6 +124,7 @@
 </style>
 </head>
 <body>
+<div class="ld" id="ld" aria-hidden="true"><svg><path id="ldthread"/></svg><div class="ldmark wm" id="ldmark"><span>b</span><span>o</span><span>b</span><span>b</span><span>i</span><span>n</span><img id="ldbob" src="img/bobby.png" alt=""></div></div>
 <nav class="nav"><div class="wrap">
   <a class="brand" href="./"><b class="wm">bobbin</b></a>
   <div class="navr"><a class="t" href="learn.html">How it learns</a><button class="key3 theme" id="theme" aria-label="Light or dark"></button><a class="pb sm dl" href="https://github.com/its-sleepy-saad/bobbin/releases/latest/download/Bobbin-Setup.exe"><span>Download</span><span class="ic" data-i="down"></span></a></div>
@@ -200,9 +201,13 @@
 </div></section>
 
 <script type="module">
+import { liquid } from "./js/liquid.js";
+import { loader } from "./js/loader.js";
 import { snd, reduce, hard, smoothScroll, reveal } from "./js/site.js";
 const $ = (id) => document.getElementById(id);
+await loader();
 reveal();
+liquid();
 
 // The feed: ten real clips (Pexels licence), each 3.5 s, 360x640, silent, under 260 KB, with a still frame that shows first.
 // Nothing downloads until the demo is near the screen; a clip only plays once it can play to the end, and only while its tile is visible.
@@ -354,6 +359,9 @@ $("sinst").addEventListener("click", () => {
   const safari = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
   let clip = null, seen = false;
   const words = () => {
+    // Once the reveal has wrapped words (and the liquid effect has split letters), measure the word boxes.
+    const ws = hh.querySelectorAll(".w");
+    if (ws.length >= 3) return [...ws].slice(0, 3).map((w) => w.getBoundingClientRect());
     const out = [], tw = document.createTreeWalker(hh, NodeFilter.SHOW_TEXT);
     for (let n; (n = tw.nextNode()) && out.length < 3; ) {
       const re = /\S+/g; let m;

@@ -103,3 +103,16 @@ html{scroll-behavior:smooth}
 /* Nothing shows before the reveal has set itself up (no flash of finished text) */
 .rv-on:not(.rv-ready) .nav,.rv-on:not(.rv-ready) .sec{visibility:hidden}
 
+
+/* Liquid headings: each letter is its own box so it can rise and stretch from the baseline */
+.ch{display:inline-block;transform-origin:50% 88%}
+
+/* Opening sheet: covers the page until the thread has run and the page has loaded.
+   If the script never runs, it hides itself after 7 s so the page is never stuck behind it. */
+.ld{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--nav);border-radius:0 0 48px 48px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.5);animation:ldsafe 0s 7s forwards}
+@keyframes ldsafe{to{visibility:hidden}}
+.ld svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ld path{fill:none;stroke:var(--plan);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.ldmark{position:relative;display:flex;font-size:clamp(64px,10vw,124px);letter-spacing:-.03em;color:var(--ink)}
+.ldmark span{display:inline-block;opacity:0}
+.ldmark img{position:absolute;width:.62em;height:.62em;right:-.34em;top:-.43em;opacity:0;transform-origin:50% 95%}
