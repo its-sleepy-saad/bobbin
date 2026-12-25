@@ -17,7 +17,9 @@
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(36px,5vw,72px);align-items:center}
 .hero h1{font-size:clamp(44px,5vw,70px);text-wrap:wrap}
 .hero .cta{margin-top:36px;flex-wrap:nowrap}.hero .fine{white-space:nowrap}
-@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+/* Phone and narrow windows: one column, so the headline sits right under the nav; give Bobby room to jump.
+   Desktop needs nothing: the text is centred against the reel wall, with plenty of space above it. */
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}.hero h1{margin-top:1.15em}}
 /* The moment: deep in a feed until you switch */
 .stage{position:relative;aspect-ratio:1/1.02;border-radius:26px;overflow:hidden;background:#0c0c0e;box-shadow:var(--slab);isolation:isolate;}
 .feed{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px;transition:opacity .5s ease}
@@ -377,14 +379,6 @@ $("sinst").addEventListener("click", () => {
     hh.prepend(probe); const base = probe.getBoundingClientRect().top; probe.remove();
     const cx = document.createElement("canvas").getContext("2d"); cx.font = getComputedStyle(hh).font;
     const capTop = base - cx.measureText("H").actualBoundingBoxAscent;
-    // Keep his whole jump clear of the sticky nav: push the headline down if there isn't room above it.
-    const navB = document.querySelector(".nav").getBoundingClientRect().bottom + scrollY, need = (CLIP.foot - 20) * s + 8;
-    // Nudge by what's actually missing (or spare), a few times at most: in the two-column layout the
-    // text is centred, so a margin moves it by only half, and one-shot maths overshoots.
-    const cur = parseFloat(hh.style.marginTop) || 0, room = capTop + scrollY - navB, miss = need - room;
-    const m = miss > 1 ? cur + miss : miss < -2 && cur > 0 ? Math.max(0, cur + miss) : cur;
-    if (Math.abs(m - cur) > 1 && (place.n = (place.n || 0) + 1) < 8) { hh.style.marginTop = Math.ceil(m) + "px"; return place(); }
-    place.n = 0;
     box.style.transform = `translate(${(a.right + b.left) / 2 - p.left - CLIP.a * s}px,${capTop - p.top - CLIP.foot * s}px) scale(${s})`;
     if (!clip) {
       clip = safari ? Object.assign(new Image(), { src: "media/bobby-walk.webp", alt: "" })
