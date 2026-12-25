@@ -143,11 +143,9 @@
 </div></section>
 
 <script type="module">
-import { liquid } from "./js/liquid.js";
 import { snd, hard, reduce, smoothScroll, reveal } from "./js/site.js";
 const $ = (id) => document.getElementById(id);
 reveal();
-liquid();
 function roll(el, a, b, fmt, D = 700) {
   const t0 = performance.now();
   el.classList.remove("flip"); void el.offsetWidth; el.classList.add("flip");

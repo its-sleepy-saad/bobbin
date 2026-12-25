@@ -203,13 +203,11 @@
 </div></section>
 
 <script type="module">
-import { liquid } from "./js/liquid.js";
 import { loader } from "./js/loader.js";
 import { snd, reduce, hard, smoothScroll, reveal } from "./js/site.js";
 const $ = (id) => document.getElementById(id);
 await loader();
 reveal();
-liquid();
 
 // The feed: ten real clips (Pexels licence), each 3.5 s, 360x640, silent, under 260 KB, with a still frame that shows first.
 // Nothing downloads until the demo is near the screen; a clip only plays once it can play to the end, and only while its tile is visible.
@@ -361,7 +359,7 @@ $("sinst").addEventListener("click", () => {
   const safari = /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
   let clip = null, seen = false;
   const words = () => {
-    // Once the reveal has wrapped words (and the liquid effect has split letters), measure the word boxes.
+    // Once the reveal has wrapped words measure the word boxes.
     const ws = hh.querySelectorAll(".w");
     if (ws.length >= 3) return [...ws].slice(0, 3).map((w) => w.getBoundingClientRect());
     const out = [], tw = document.createTreeWalker(hh, NodeFilter.SHOW_TEXT);

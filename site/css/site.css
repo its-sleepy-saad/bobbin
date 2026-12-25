@@ -104,8 +104,6 @@ html{scroll-behavior:smooth}
 .rv-on:not(.rv-ready) .nav,.rv-on:not(.rv-ready) .sec{visibility:hidden}
 
 
-/* Liquid headings: each letter is its own box so it can rise and stretch from the baseline */
-.ch{display:inline-block;transform-origin:50% 88%}
 
 /* Opening sheet: covers the page until the thread has run and the page has loaded.
    If the script never runs, it hides itself after 7 s so the page is never stuck behind it. */
